@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // 市场板块共享组件：锚点卡片、美债、crypto 全市场、美股科技股、A 股、自选。
 // 数据源与刷新频率见各组件注释；所有「快速轮询」类数据都如实标注延迟。
@@ -27,6 +27,19 @@ export type WatchItem = { symbol: string; market: string };
 export function useWatchlist() {
   const { me, loaded } = useMe();
   const [items, setItems] = useState<WatchItem[]>([]);
+  const [notice, setNotice] = useState("");
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNotice = useCallback((msg: string) => {
+    setNotice(msg);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(""), 8000);
+  }, []);
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
   const refresh = useCallback(async () => {
     if (!me) {
       setItems([]);
@@ -49,7 +62,11 @@ export function useWatchlist() {
   );
   const toggle = useCallback(
     async (symbol: string, market: string) => {
-      if (!me) return "login";
+      if (!me) {
+        // 未登录点星星不再静默失败：明确提示并引导去登录。
+        showNotice("请先登录再收藏自选");
+        return "login";
+      }
       const starred = has(symbol, market);
       const r = await fetch("/api/watchlist", {
         method: starred ? "DELETE" : "POST",
@@ -57,6 +74,7 @@ export function useWatchlist() {
         body: JSON.stringify({ symbol, market }),
       });
       if (r.ok) {
+        setNotice("");
         setItems((prev) =>
           starred
             ? prev.filter((x) => !(x.symbol === symbol && x.market === market))
@@ -64,11 +82,33 @@ export function useWatchlist() {
         );
         return "ok";
       }
+      showNotice("加入自选失败，请稍后再试");
       return "error";
     },
-    [me, has],
+    [me, has, showNotice],
   );
-  return { me, loaded, items, has, toggle, refresh };
+  return { me, loaded, items, has, toggle, refresh, notice };
+}
+
+// 自选提示：未登录时显示显眼的登录引导；点星星失败时显示错误提示。
+// 放在每张行情表下方，替代原来只有一行小灰字的提示。
+function WatchHint({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
+  if (watch.notice) {
+    return (
+      <div className="notice" style={{ marginTop: 10 }}>
+        {watch.notice} <a href="/auth" style={{ color: "#d6b46a" }}>去登录 / 注册 →</a>
+      </div>
+    );
+  }
+  if (!watch.me && watch.loaded) {
+    return (
+      <div className="notice" style={{ marginTop: 10 }}>
+        ☆ 收藏自选需要先登录：登录后点表里的 ☆ 即可收藏，收藏后在「我的自选」查看实时价格。
+        <a href="/auth" style={{ color: "#d6b46a" }}> 去登录 / 注册 →</a>
+      </div>
+    );
+  }
+  return null;
 }
 
 function Star({ starred, onClick }: { starred: boolean; onClick: () => void }) {
@@ -394,7 +434,7 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
         </table>
       </div>
       {filtered.length === 0 && !error ? <p className="loading">暂无匹配币种</p> : null}
-      {!watch.me ? <p className="muted" style={{ fontSize: 12 }}>登录后可点 ★ 加入自选。</p> : null}
+      <WatchHint watch={watch} />
     </div>
   );
 }
@@ -513,7 +553,7 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
         </table>
       </div>
       {filtered.length === 0 && !error ? <p className="loading">暂无匹配个股</p> : null}
-      {!watch.me ? <p className="muted" style={{ fontSize: 12 }}>登录后可点 ★ 加入自选。</p> : null}
+      <WatchHint watch={watch} />
     </div>
   );
 }
@@ -661,7 +701,7 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
         </table>
       </div>
       {stocks.length === 0 && !error ? <p className="loading">暂无匹配个股</p> : null}
-      {!watch.me ? <p className="muted" style={{ fontSize: 12 }}>登录后可点 ★ 加入自选。</p> : null}
+      <WatchHint watch={watch} />
     </div>
   );
 }
@@ -736,7 +776,8 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
   if (!watch.me) {
     return (
       <div className="notice">
-        登录后可收藏自选标的（crypto / 美股科技股 / A 股表上点 ★）。<a href="/auth" style={{ color: "#d6b46a" }}>去登录 →</a>
+        <b>自选需要登录。</b>登录后，在下方 crypto / 美股科技股 / A 股表上点 ★ 即可收藏，收藏后这里会实时显示价格与涨跌。
+        <a href="/auth" style={{ color: "#d6b46a" }}> 去登录 / 注册 →</a>
       </div>
     );
   }

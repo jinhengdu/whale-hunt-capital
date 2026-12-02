@@ -10,8 +10,8 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 
-// BTC / ETH 日线 K 线图：Binance 公开 K 线（90 天日线），不需要任何 Key。
-// lightweight-charts v5。盘中不逐秒更新——日线按收盘价变化，刷新周期 5 分钟。
+// BTC / ETH 日线 K 线图：经本站 /api/klines 代理拉取 Binance 公开 K 线（90 天日线），
+// 不需要任何 Key，国内不翻墙也能打开。盘中不逐秒更新——日线按收盘价变化，刷新周期 5 分钟。
 const SYMBOLS = ["BTCUSDT", "ETHUSDT"] as const;
 
 type Kline = [number, string, string, string, string];
@@ -65,9 +65,7 @@ export function BtcChart() {
     let cancelled = false;
     async function load() {
       try {
-        const r = await fetch(
-          `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1d&limit=90`,
-        );
+        const r = await fetch(`/api/klines?symbol=${symbol}&interval=1d&limit=90`);
         if (!r.ok) throw new Error("klines");
         const rows = (await r.json()) as Kline[];
         if (cancelled) return;

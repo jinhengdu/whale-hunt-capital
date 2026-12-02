@@ -4,11 +4,10 @@
 
 ## 当前功能
 - 响应式首页与全站导航
-- 市场页面：BTC/ETH 逐秒实时行情（Binance WebSocket）+ Crypto 全市场表（Binance 前 100 USDT 对）+ 18 只美股科技股（TradingView）+ A 股指数与蓝筹（新浪）+ 贵金属与指数（Yahoo）+ 美债（FRED 日频，未配 Key 显示「待配置」）+ BTC/ETH K 线图 + 个人自选（登录）
+- 市场页面：BTC/ETH 逐秒实时行情（Binance WebSocket）+ Crypto 全市场表（Binance 前 100 USDT 对）+ 18 只美股科技股（TradingView）+ A 股指数与蓝筹（新浪）+ 贵金属与指数（Yahoo）+ 美债（FRED 日频，未配 Key 显示「待配置」）+ BTC/ETH K 线图（经本站 /api/klines 代理拉取 Binance K 线，国内可打开）+ 个人自选（登录；未登录点 ☆ 会提示去登录）
 - 市场新闻页：新浪财经滚动新闻 + 东方财富快讯，分类筛选与关键词搜索，约每 3 分钟刷新
 - 宏观研究页：FRED 全部 10 个系列（DGS2/DGS10/DGS30、CPI/核心 CPI、PCE/核心 PCE、GDP、失业率、非农就业），每系列卡片含最新值、观测日期与历史折线
 - 量化实验室：6 个纯前端工具（仓位风险、概率、蒙特卡洛 2000 路径、凯利公式、金银比、回撤分析）
-- 博弈研究：概念文章（纳什均衡与市场、信号理论、拍卖与价格发现、囚徒困境与合作），无求解工具
 - 交易策略：Supabase strategies 表，6 条策略原文已种入；撰写/编辑仅限内部研究账号
 - 研究报告：Supabase reports 表，按 kind 分类，支持公开/仅内部可见，每篇可导出 HTML（浏览器打印可另存为 PDF）
 - 观点验证 Track Record：原始预测不可修改、只能追加修正；自动统计准确率、Brier Score 与概率区间命中率

@@ -79,7 +79,7 @@ export default function RiskPage() {
     try {
       const series = await Promise.all(
         syms.map(async (sym) => {
-          const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=1d&limit=90`);
+          const r = await fetch(`/api/klines?symbol=${sym}&interval=1d&limit=90`);
           if (!r.ok) throw new Error(sym);
           const rows = (await r.json()) as [number, string, string, string, string][];
           return { sym, closes: rows.map((k) => Number(k[4])) };

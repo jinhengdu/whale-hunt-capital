@@ -10,6 +10,8 @@ create table if not exists public.members (
   username text not null unique,
   password_hash text not null,
   role text not null default 'user' check (role in ('user', 'internal')),
+  display_name text,
+  avatar_url text,
   created_at timestamptz not null default now()
 );
 
