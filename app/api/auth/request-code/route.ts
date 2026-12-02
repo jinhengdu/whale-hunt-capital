@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { normalizeEmail, isValidEmail, hashSecret, randomCode } from "@/lib/auth";
-import { sendVerificationCode } from "@/lib/mail";
+import { normalizeEmail, isValidEmail } from "@/lib/auth";
 
-const CODE_TTL_MS = 10 * 60 * 1000; // 验证码 10 分钟有效
 const RESEND_INTERVAL_MS = 60 * 1000; // 同一邮箱 60 秒限发一次
 
 // 请求验证码：注册或重置密码。先查已注册邮箱（注册用途下已注册直接拒绝，不发码；
-// 重置用途下未注册邮箱直接拒绝）。验证码只存 PBKDF2 哈希。
+// 重置用途下未注册邮箱直接拒绝）。网站不再自己经 SMTP 发验证码：只把请求排进
+// code_requests 队列，由站长的 Muse 定时任务每分钟取队、生成 6 位验证码并从
+// 站长 Gmail 发出，再把验证码哈希经内部接口存入 email_codes；网站验码、建账号
+// 的逻辑不变（见 lib/verify-code.ts）。
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const email = normalizeEmail(String(body?.email ?? ""));
@@ -30,9 +31,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "该邮箱尚未注册" }, { status: 400 });
     }
 
-    // 60 秒限频
+    // 60 秒限频：查该邮箱+用途最新一条排队请求
     const { data: latest } = await db
-      .from("email_codes")
+      .from("code_requests")
       .select("created_at")
       .eq("email", email)
       .eq("purpose", purpose)
@@ -43,35 +44,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "请求过于频繁，请 60 秒后再试" }, { status: 429 });
     }
 
-    const code = randomCode();
-    const { data: inserted, error: insertError } = await db
-      .from("email_codes")
-      .insert({
-        email,
-        purpose,
-        code_hash: hashSecret(code),
-        expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString(),
-        attempts: 0,
-      })
-      .select("id")
-      .single();
-    if (insertError || !inserted) throw insertError ?? new Error("验证码保存失败");
-
-    try {
-      await sendVerificationCode(email, code, purpose);
-    } catch (mailError) {
-      // 发信失败：删掉刚建的验证码行，方便用户立即重试
-      await db.from("email_codes").delete().eq("id", inserted.id);
-      throw mailError;
-    }
-    return NextResponse.json({ ok: true });
+    const { error: insertError } = await db.from("code_requests").insert({
+      email,
+      purpose,
+      status: "pending",
+    });
+    if (insertError) throw insertError;
+    return NextResponse.json({ ok: true, queued: true });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
     if (msg.includes("Supabase 未配置")) {
       return NextResponse.json({ error: "服务未配置，请联系站长" }, { status: 503 });
-    }
-    if (msg.includes("邮件服务未配置")) {
-      return NextResponse.json({ error: "邮件服务未配置，请联系站长" }, { status: 503 });
     }
     return NextResponse.json({ error: "验证码发送失败，请稍后再试" }, { status: 502 });
   }

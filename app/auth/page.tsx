@@ -52,7 +52,7 @@ export default function AuthPage() {
       if (d.error) {
         setError(d.error);
       } else {
-        setOkMsg("验证码已发送到你的邮箱，10 分钟内有效");
+        setOkMsg("验证码将在1分钟内发送到你的邮箱，请留意收件箱（和垃圾箱）");
         startCountdown();
       }
     } catch {
