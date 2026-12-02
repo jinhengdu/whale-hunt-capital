@@ -6,8 +6,8 @@
 
 1. 打开 https://supabase.com ，用 GitHub 账号登录，点 **New project**。
 2. 项目名填 `whale-hunt-capital`，数据库密码自己设一个并记好（只用来管理数据库，不用填进网站），地区选 Singapore，点创建，等几分钟。
-3. 左侧点 **SQL Editor** → **New query**，把本仓库 `supabase/schema.sql` 的全部内容粘贴进去，点 **Run**。看到成功提示即建好五张表：`members`（账号）、`email_codes`（邮箱验证码）、`sessions`（登录会话）、`captcha_challenges`（图形验证码挑战）、`planet_posts`（星球讨论区帖子）。
-   - 如果之前已经执行过旧版 `schema.sql`（只有四张表），再单独执行一次 `supabase/migrations/0007_planet_posts.sql` 补建 `planet_posts` 表即可。
+3. 左侧点 **SQL Editor** → **New query**，把本仓库 `supabase/schema.sql` 的全部内容粘贴进去，点 **Run**。看到成功提示即建好九张表：`members`（账号）、`email_codes`（邮箱验证码）、`sessions`（登录会话）、`planet_posts`（星球讨论区帖子）、`watchlist`（个人自选）、`reports`（研究报告）、`predictions` 与 `prediction_corrections`（观点验证）、`strategies`（交易策略，含 6 条种子策略）。
+   - 如果之前已经执行过旧版 `schema.sql`，再按顺序单独执行 `supabase/migrations/` 里的 0007–0011 补建缺失的表即可（0007 星球、0008 自选、0009 报告、0010 观点验证、0011 策略含种子数据）。
 4. 左侧 **Project Settings** → **API**，复制两项备用：
    - **Project URL**（形如 `https://xxx.supabase.co`）
    - **service_role** key（点 Reveal 复制；注意是 service_role，不是 anon）
@@ -24,7 +24,7 @@
 1. 打开 https://vercel.com ，点 **Sign Up**，选 **Continue with GitHub**，用 jinhengdu 这个 GitHub 账号授权登录。
 2. 注册好就行，导入仓库那一步我会再跟你说；也可以先不用管，等代码推上去以后再操作。
 
-## 部署时要填的环境变量（共 5 项）
+## 部署时要填的环境变量（共 6 项）
 
 在 Vercel 项目设置 → Environment Variables 里逐项填入：
 
@@ -35,6 +35,7 @@
 | `GMAIL_USER` | jinghengdu8@gmail.com |
 | `GMAIL_APP_PASSWORD` | 第 2 步生成的 16 位应用专用密码 |
 | `MODERATION_SECRET` | 星球讨论区审核接口专用密钥：任意随机长字符串（建议 32 位以上，用密码管理器生成）。审核任务调用审核接口时用请求头 `x-planet-moderate-secret` 携带它；不配这个变量时审核接口不可用（发帖和看帖不受影响）。 |
+| `FRED_API_KEY` | FRED 官方 API Key：在 https://fred.stlouisfed.org 免费注册后获得（API Keys 页面）。只放服务端；不配时美债收益率与宏观研究页面显示「待配置」，其余功能不受影响。 |
 
 ## 星球讨论区说明
 
@@ -47,7 +48,7 @@
 
 ```bash
 npm install
-cp .env.example .env.local   # 按上表填好五项
+cp .env.example .env.local   # 按上表填好六项（FRED_API_KEY 可先空着）
 npm run dev
 ```
 
@@ -56,7 +57,7 @@ npm run dev
 
 ## 账号说明
 
-- 注册用户是普通账号（role=user），登录后可看公开内容；内部研究成员的权限以后再单独做。
+- 注册用户是普通账号（role=user），登录后可看公开内容、用自选和星球；内部研究账号（role=internal）可撰写/编辑研究报告、交易策略、观点验证，并查看仅内部可见的内容。
+- 内部账号不在公开站创建：公开站没有创建内部账号的入口。内部账号由站长在 Supabase 后台 `members` 表里直接配好（role 设为 internal，用户名可用邮箱）；登录时用用户名或邮箱 + 密码均可。
 - 一个邮箱只能注册一个账号；重复注册会在发验证码前和提交时都被拦下。
-- 注册防机器人：发送邮箱验证码前需先通过一道本站自研图形验证码（5 位字符的 SVG 图，点图可换一张），无需 reCAPTCHA 等第三方服务，也不用另外注册 Key；答案只存 PBKDF2 哈希，5 分钟有效、错 5 次作废、用过一次即作废。
 - 忘记密码时用注册邮箱收重置验证码，重置后旧的登录状态全部注销。

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 type Tab = "login" | "register" | "forgot";
 
@@ -25,27 +25,6 @@ export default function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [emailRegistered, setEmailRegistered] = useState(false);
-  const [captchaId, setCaptchaId] = useState("");
-  const [captchaSvg, setCaptchaSvg] = useState("");
-  const [captchaAnswer, setCaptchaAnswer] = useState("");
-
-  // 注册页图形验证码：点图换一张
-  const loadCaptcha = async () => {
-    try {
-      const r = await fetch("/api/auth/captcha", { cache: "no-store" });
-      const d = await r.json();
-      if (d.id && d.svg) {
-        setCaptchaId(d.id);
-        setCaptchaSvg(d.svg);
-      }
-    } catch {
-      // 获取失败不阻塞提交按钮，发送时服务端还会再校验
-    }
-  };
-
-  useEffect(() => {
-    if (tab === "register" && !captchaId) loadCaptcha();
-  }, [tab]);
 
   const startCountdown = () => {
     setCountdown(60);
@@ -67,29 +46,11 @@ export default function AuthPage() {
       setError("请先填写邮箱");
       return;
     }
-    // 注册：先过图形验证码（防机器人批量注册），再发邮箱验证码
-    if (purpose === "register" && !captchaAnswer.trim()) {
-      setError("请先输入图形验证码");
-      return;
-    }
     setBusy(true);
     try {
-      const d = await postJson(
-        "/api/auth/request-code",
-        purpose === "register" ? { email, purpose, captchaId, captchaAnswer } : { email, purpose },
-      );
+      const d = await postJson("/api/auth/request-code", { email, purpose });
       if (d.error) {
         setError(d.error);
-        // 图形验证码报错（错了/过期/次数过多）：清空答案并自动换一张
-        if (
-          purpose === "register" &&
-          (d.error.includes("图形验证码") ||
-            d.error.includes("验证码错误") ||
-            d.error.includes("验证码已失效"))
-        ) {
-          setCaptchaAnswer("");
-          loadCaptcha();
-        }
       } else {
         setOkMsg("验证码已发送到你的邮箱，10 分钟内有效");
         startCountdown();
@@ -218,30 +179,6 @@ export default function AuthPage() {
               onBlur={checkEmail}
               placeholder="用于接收验证码"
             />
-            <label className="label">图形验证码</label>
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              {captchaSvg ? (
-                <img
-                  src={`data:image/svg+xml;utf8,${encodeURIComponent(captchaSvg)}`}
-                  alt="图形验证码，点击换一张"
-                  title="点击换一张"
-                  onClick={loadCaptcha}
-                  style={{ height: 44, cursor: "pointer", borderRadius: 6, border: "1px solid #2a3a52", margin: "8px 0 15px" }}
-                />
-              ) : (
-                <button className="btn secondary" onClick={loadCaptcha} style={{ whiteSpace: "nowrap", margin: "8px 0 15px" }}>
-                  获取验证码图
-                </button>
-              )}
-              <input
-                className="input"
-                style={{ margin: 0 }}
-                value={captchaAnswer}
-                onChange={(e) => setCaptchaAnswer(e.target.value)}
-                placeholder="输入图中 5 位字符"
-                maxLength={5}
-              />
-            </div>
             <label className="label">验证码</label>
             <div style={{ display: "flex", gap: 10 }}>
               <input className="input" style={{ margin: 0 }} value={code} onChange={(e) => setCode(e.target.value)} placeholder="6 位验证码" inputMode="numeric" />
@@ -282,7 +219,7 @@ export default function AuthPage() {
 
         {error && <p className="auth-error">{error}</p>}
         {okMsg && <p className="auth-ok">{okMsg}</p>}
-        <div className="notice">注册发送邮箱验证码前需先通过图形验证码（本站自研，点图可换一张）；邮箱验证码 10 分钟内有效，错 5 次作废；同一邮箱 60 秒内只能发送一次。一个邮箱只能注册一个账号。</div>
+        <div className="notice">邮箱验证码 10 分钟内有效，错 5 次作废；同一邮箱 60 秒内只能发送一次。一个邮箱只能注册一个账号。</div>
       </div>
     </div>
   );

@@ -36,17 +36,6 @@ create table if not exists public.sessions (
 );
 create index if not exists sessions_member_idx on public.sessions (member_id);
 
--- 图形验证码挑战（注册防机器人）：答案只存 PBKDF2 哈希，5 分钟有效，
--- 错 5 次作废，用过一次即作废
-create table if not exists public.captcha_challenges (
-  id uuid primary key default gen_random_uuid(),
-  code_hash text not null,
-  expires_at timestamptz not null,
-  attempts int not null default 0,
-  used boolean not null default false,
-  created_at timestamptz not null default now()
-);
-
 -- 星球讨论区：先发后审。帖子创建后 status = pending（待人工审核），但立即对所有人可见；
 -- 审核通过变 approved，不合规变 deleted 后不再展示。
 create table if not exists public.planet_posts (
@@ -64,9 +53,83 @@ create index if not exists planet_posts_status_created_idx
   on public.planet_posts (status, created_at desc);
 
 -- 只允许 service_role（服务端）访问：开启 RLS 且不建任何公开策略，
--- 匿名用户无法读写这五张表。
+-- 匿名用户无法读写这四张表。
 alter table public.members enable row level security;
 alter table public.email_codes enable row level security;
 alter table public.sessions enable row level security;
-alter table public.captcha_challenges enable row level security;
 alter table public.planet_posts enable row level security;
+
+-- 0008 个人自选
+create table if not exists public.watchlist (
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid not null references public.members(id) on delete cascade,
+  symbol text not null,
+  market text not null check (market in ('crypto', 'usstocks', 'ashares')),
+  created_at timestamptz not null default now(),
+  unique (member_id, symbol, market)
+);
+create index if not exists watchlist_member_idx on public.watchlist (member_id, created_at desc);
+alter table public.watchlist enable row level security;
+
+-- 0009 研究报告
+create table if not exists public.reports (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null default 'daily'
+    check (kind in ('daily', 'weekly', 'monthly', 'fomc', 'nfp', 'metals', 'case', 'macro')),
+  title text not null,
+  body text not null default '',
+  visibility text not null default 'public'
+    check (visibility in ('public', 'internal')),
+  author_member_id uuid references public.members(id) on delete set null,
+  event_date date,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists reports_kind_created_idx on public.reports (kind, created_at desc);
+create index if not exists reports_visibility_created_idx on public.reports (visibility, created_at desc);
+alter table public.reports enable row level security;
+
+-- 0010 观点验证
+create table if not exists public.predictions (
+  id uuid primary key default gen_random_uuid(),
+  subject text not null,
+  judgment text not null,
+  horizon text not null default '',
+  target_range text not null default '',
+  invalidation text not null default '',
+  probability numeric not null default 50 check (probability >= 0 and probability <= 100),
+  result text not null default 'pending'
+    check (result in ('pending', 'correct', 'wrong')),
+  outcome text not null default 'pending'
+    check (outcome in ('pending', 'correct', 'wrong')),
+  created_at timestamptz not null default now()
+);
+create index if not exists predictions_created_idx on public.predictions (created_at desc);
+create table if not exists public.prediction_corrections (
+  id uuid primary key default gen_random_uuid(),
+  prediction_id uuid not null references public.predictions(id) on delete cascade,
+  note text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists prediction_corrections_prediction_idx
+  on public.prediction_corrections (prediction_id, created_at);
+alter table public.predictions enable row level security;
+alter table public.prediction_corrections enable row level security;
+
+-- 0011 交易策略
+create table if not exists public.strategies (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  family text not null default '',
+  basis text not null default '',
+  conditions text not null default '',
+  entry_rules text not null default '',
+  exit_rules text not null default '',
+  invalidation text not null default '',
+  position_rules text not null default '',
+  stop_rules text not null default '',
+  performance_note text not null default '',
+  updated_at timestamptz not null default now()
+);
+create index if not exists strategies_family_idx on public.strategies (family);
+alter table public.strategies enable row level security;
