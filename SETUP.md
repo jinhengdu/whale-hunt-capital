@@ -6,7 +6,7 @@
 
 1. 打开 https://supabase.com ，用 GitHub 账号登录，点 **New project**。
 2. 项目名填 `whale-hunt-capital`，数据库密码自己设一个并记好（只用来管理数据库，不用填进网站），地区选 Singapore，点创建，等几分钟。
-3. 左侧点 **SQL Editor** → **New query**，把本仓库 `supabase/schema.sql` 的全部内容粘贴进去，点 **Run**。看到成功提示即建好三张表：`members`（账号）、`email_codes`（验证码）、`sessions`（登录会话）。
+3. 左侧点 **SQL Editor** → **New query**，把本仓库 `supabase/schema.sql` 的全部内容粘贴进去，点 **Run**。看到成功提示即建好四张表：`members`（账号）、`email_codes`（邮箱验证码）、`sessions`（登录会话）、`captcha_challenges`（图形验证码挑战）。
 4. 左侧 **Project Settings** → **API**，复制两项备用：
    - **Project URL**（形如 `https://xxx.supabase.co`）
    - **service_role** key（点 Reveal 复制；注意是 service_role，不是 anon）
@@ -49,4 +49,5 @@ npm run dev
 
 - 注册用户是普通账号（role=user），登录后可看公开内容；内部研究成员的权限以后再单独做。
 - 一个邮箱只能注册一个账号；重复注册会在发验证码前和提交时都被拦下。
+- 注册防机器人：发送邮箱验证码前需先通过一道本站自研图形验证码（5 位字符的 SVG 图，点图可换一张），无需 reCAPTCHA 等第三方服务，也不用另外注册 Key；答案只存 PBKDF2 哈希，5 分钟有效、错 5 次作废、用过一次即作废。
 - 忘记密码时用注册邮箱收重置验证码，重置后旧的登录状态全部注销。

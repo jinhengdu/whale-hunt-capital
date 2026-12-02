@@ -17,9 +17,11 @@ export function MarketTicker() {
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState("");
   const [live, setLive] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const refreshRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const aliveRef = useRef(true);
 
   useEffect(() => {
@@ -32,6 +34,7 @@ export function MarketTicker() {
         if (!r.ok) throw new Error("Market data unavailable");
         const d = await r.json();
         if (aliveRef.current) setItems(d);
+        if (aliveRef.current) setUpdatedAt(new Date());
       } catch {
         if (aliveRef.current) setError("暂时无法获取行情，请稍后重试。");
       }
@@ -48,6 +51,12 @@ export function MarketTicker() {
     const startPolling = () => {
       if (pollRef.current) return;
       pollRef.current = setInterval(loadSnapshot, 2000);
+    };
+    const stopRefresh = () => {
+      if (refreshRef.current) {
+        clearInterval(refreshRef.current);
+        refreshRef.current = null;
+      }
     };
 
     const connect = () => {
@@ -103,9 +112,13 @@ export function MarketTicker() {
     };
     connect();
 
+    // 每 5 分钟拉一次快照对账: WebSocket 万一静默断流, 数据也不会陈旧
+    refreshRef.current = setInterval(loadSnapshot, 5 * 60 * 1000);
+
     return () => {
       aliveRef.current = false;
       stopPolling();
+      stopRefresh();
       try {
         wsRef.current?.close();
       } catch {
@@ -118,6 +131,11 @@ export function MarketTicker() {
     <div>
       <div style={{ marginBottom: 12 }}>
         <span className="tag">{live ? "实时 · WEBSOCKET" : "轮询后备 · 2S"}</span>
+        {updatedAt ? (
+          <span style={{ marginLeft: 8, opacity: 0.75 }}>
+            最后更新 {updatedAt.toLocaleTimeString("zh-CN", { hour12: false })} · 每 5 分钟自动刷新
+          </span>
+        ) : null}
       </div>
       <div className="grid grid-2">
         {SYMBOLS.map((s) => {

@@ -36,8 +36,20 @@ create table if not exists public.sessions (
 );
 create index if not exists sessions_member_idx on public.sessions (member_id);
 
+-- 图形验证码挑战（注册防机器人）：答案只存 PBKDF2 哈希，5 分钟有效，
+-- 错 5 次作废，用过一次即作废
+create table if not exists public.captcha_challenges (
+  id uuid primary key default gen_random_uuid(),
+  code_hash text not null,
+  expires_at timestamptz not null,
+  attempts int not null default 0,
+  used boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
 -- 只允许 service_role（服务端）访问：开启 RLS 且不建任何公开策略，
--- 匿名用户无法读写这三张表。
+-- 匿名用户无法读写这四张表。
 alter table public.members enable row level security;
 alter table public.email_codes enable row level security;
 alter table public.sessions enable row level security;
+alter table public.captcha_challenges enable row level security;

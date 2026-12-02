@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { normalizeEmail, isValidEmail, hashSecret, randomCode } from "@/lib/auth";
+import { verifyCaptchaChallenge } from "@/lib/captcha";
 import { sendVerificationCode } from "@/lib/mail";
 
 const CODE_TTL_MS = 10 * 60 * 1000; // 验证码 10 分钟有效
 const RESEND_INTERVAL_MS = 60 * 1000; // 同一邮箱 60 秒限发一次
 
-// 请求验证码：注册或重置密码。注册用途下已注册邮箱直接拒绝（不发码）；
-// 重置用途下未注册邮箱直接拒绝。验证码只存 PBKDF2 哈希。
+// 请求验证码：注册或重置密码。注册用途下先过图形验证码（防机器人批量注册），
+// 再查已注册邮箱（已注册直接拒绝，不发码）；重置用途下未注册邮箱直接拒绝。
+// 图形验证码不通过一律 400；重置用途不要求图形验证码。验证码只存 PBKDF2 哈希。
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const email = normalizeEmail(String(body?.email ?? ""));
@@ -17,6 +19,20 @@ export async function POST(req: Request) {
   }
   try {
     const db = getSupabaseAdmin();
+
+    // 注册：先校验图形验证码，通过后才继续查库、限频、发邮件验证码
+    if (purpose === "register") {
+      const captchaId = String(body?.captchaId ?? "");
+      const captchaAnswer = String(body?.captchaAnswer ?? "");
+      if (!captchaId || !captchaAnswer.trim()) {
+        return NextResponse.json({ error: "请先完成图形验证码" }, { status: 400 });
+      }
+      const captcha = await verifyCaptchaChallenge(captchaId, captchaAnswer);
+      if (!captcha.ok) {
+        return NextResponse.json({ error: captcha.error }, { status: 400 });
+      }
+    }
+
     const { data: member } = await db
       .from("members")
       .select("id")
