@@ -6,7 +6,8 @@
 
 1. 打开 https://supabase.com ，用 GitHub 账号登录，点 **New project**。
 2. 项目名填 `whale-hunt-capital`，数据库密码自己设一个并记好（只用来管理数据库，不用填进网站），地区选 Singapore，点创建，等几分钟。
-3. 左侧点 **SQL Editor** → **New query**，把本仓库 `supabase/schema.sql` 的全部内容粘贴进去，点 **Run**。看到成功提示即建好四张表：`members`（账号）、`email_codes`（邮箱验证码）、`sessions`（登录会话）、`captcha_challenges`（图形验证码挑战）。
+3. 左侧点 **SQL Editor** → **New query**，把本仓库 `supabase/schema.sql` 的全部内容粘贴进去，点 **Run**。看到成功提示即建好五张表：`members`（账号）、`email_codes`（邮箱验证码）、`sessions`（登录会话）、`captcha_challenges`（图形验证码挑战）、`planet_posts`（星球讨论区帖子）。
+   - 如果之前已经执行过旧版 `schema.sql`（只有四张表），再单独执行一次 `supabase/migrations/0007_planet_posts.sql` 补建 `planet_posts` 表即可。
 4. 左侧 **Project Settings** → **API**，复制两项备用：
    - **Project URL**（形如 `https://xxx.supabase.co`）
    - **service_role** key（点 Reveal 复制；注意是 service_role，不是 anon）
@@ -23,7 +24,7 @@
 1. 打开 https://vercel.com ，点 **Sign Up**，选 **Continue with GitHub**，用 jinhengdu 这个 GitHub 账号授权登录。
 2. 注册好就行，导入仓库那一步我会再跟你说；也可以先不用管，等代码推上去以后再操作。
 
-## 部署时要填的环境变量（共 4 项）
+## 部署时要填的环境变量（共 5 项）
 
 在 Vercel 项目设置 → Environment Variables 里逐项填入：
 
@@ -33,12 +34,20 @@
 | `SUPABASE_SERVICE_ROLE_KEY` | 第 1 步复制的 service_role key（只放服务端） |
 | `GMAIL_USER` | jinghengdu8@gmail.com |
 | `GMAIL_APP_PASSWORD` | 第 2 步生成的 16 位应用专用密码 |
+| `MODERATION_SECRET` | 星球讨论区审核接口专用密钥：任意随机长字符串（建议 32 位以上，用密码管理器生成）。审核任务调用审核接口时用请求头 `x-planet-moderate-secret` 携带它；不配这个变量时审核接口不可用（发帖和看帖不受影响）。 |
+
+## 星球讨论区说明
+
+- 导航里的「星球」是公开讨论区：注册用户登录后可以发帖，所有人都可以看到帖子。
+- 发帖模式是先发后审：帖子创建后立即对所有人可见，同时进入待审核状态，站长会在 5 分钟内完成审核；不合规的会被删除，不再展示。
+- 发帖前有关键词过滤（涉政敏感、色情、暴力、辱骂、广告引流、承诺收益等），命中会直接拒绝并提示类别；每人 1 分钟最多发 1 帖、每天最多 20 帖。
+- 审核接口（`GET/POST /api/planet/moderate`）只认 `MODERATION_SECRET`，不要把这个密钥发给任何人，也不要写进代码。
 
 ## 本地开发（可选）
 
 ```bash
 npm install
-cp .env.example .env.local   # 按上表填好四项
+cp .env.example .env.local   # 按上表填好五项
 npm run dev
 ```
 

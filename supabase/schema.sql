@@ -47,9 +47,26 @@ create table if not exists public.captcha_challenges (
   created_at timestamptz not null default now()
 );
 
+-- 星球讨论区：先发后审。帖子创建后 status = pending（待人工审核），但立即对所有人可见；
+-- 审核通过变 approved，不合规变 deleted 后不再展示。
+create table if not exists public.planet_posts (
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid not null references public.members(id) on delete cascade,
+  title text not null,
+  content text not null,
+  status text not null default 'pending'
+    check (status in ('pending', 'approved', 'deleted')),
+  delete_reason text,
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz
+);
+create index if not exists planet_posts_status_created_idx
+  on public.planet_posts (status, created_at desc);
+
 -- 只允许 service_role（服务端）访问：开启 RLS 且不建任何公开策略，
--- 匿名用户无法读写这四张表。
+-- 匿名用户无法读写这五张表。
 alter table public.members enable row level security;
 alter table public.email_codes enable row level security;
 alter table public.sessions enable row level security;
 alter table public.captcha_challenges enable row level security;
+alter table public.planet_posts enable row level security;

@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Anchor, BarChart3, BookOpen, CalendarDays, ChartNoAxesCombined, Compass, FlaskConical, Home, Info, ShieldCheck, Target } from "lucide-react";
+import { Anchor, BarChart3, BookOpen, CalendarDays, ChartNoAxesCombined, Compass, FlaskConical, Globe, Home, Info, ShieldCheck, Target } from "lucide-react";
 import { AuthButton } from "./auth-button";
 
 const links = [
   ["/","首页",Home],["/markets","市场行情",BarChart3],["/macro","宏观研究",ChartNoAxesCombined],
   ["/quant","量化研究",FlaskConical],["/game-theory","博弈研究",Compass],["/strategies","交易策略",Target],
-  ["/risk","风险管理",ShieldCheck],["/reports","研究报告",BookOpen],["/calendar","经济日历",CalendarDays],
+  ["/risk","风险管理",ShieldCheck],["/reports","研究报告",BookOpen],["/planet","星球",Globe],["/calendar","经济日历",CalendarDays],
   ["/track-record","观点验证",Anchor],["/about","关于我们",Info]
 ] as const;
 
