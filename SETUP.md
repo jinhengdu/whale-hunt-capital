@@ -1,0 +1,52 @@
+# 上线前准备（站长自己做的三件事）
+
+网站代码已经写好了，但下面三件事必须由你本人操作，我做不了：
+
+## 1. Supabase：建免费项目并建表
+
+1. 打开 https://supabase.com ，用 GitHub 账号登录，点 **New project**。
+2. 项目名填 `whale-hunt-capital`，数据库密码自己设一个并记好（只用来管理数据库，不用填进网站），地区选 Singapore，点创建，等几分钟。
+3. 左侧点 **SQL Editor** → **New query**，把本仓库 `supabase/schema.sql` 的全部内容粘贴进去，点 **Run**。看到成功提示即建好三张表：`members`（账号）、`email_codes`（验证码）、`sessions`（登录会话）。
+4. 左侧 **Project Settings** → **API**，复制两项备用：
+   - **Project URL**（形如 `https://xxx.supabase.co`）
+   - **service_role** key（点 Reveal 复制；注意是 service_role，不是 anon）
+
+## 2. Gmail：开应用专用密码（验证码从你的 Gmail 发出）
+
+1. 打开 https://myaccount.google.com ，确认登录的是 jinghengdu8@gmail.com。
+2. 左侧 **安全性** → **两步验证**，按提示开启（如果已开直接下一步）。
+3. 同一页找到 **应用专用密码**（在两步验证下方），选应用「邮件」、设备「其他」，点生成。
+4. 复制生成的 16 位密码备用。这不是你的 Gmail 登录密码，不要把这个密码发给任何人，也不要写进代码或聊天记录之外的任何地方。
+
+## 3. Vercel：注册账号（部署用）
+
+1. 打开 https://vercel.com ，点 **Sign Up**，选 **Continue with GitHub**，用 jinhengdu 这个 GitHub 账号授权登录。
+2. 注册好就行，导入仓库那一步我会再跟你说；也可以先不用管，等代码推上去以后再操作。
+
+## 部署时要填的环境变量（共 4 项）
+
+在 Vercel 项目设置 → Environment Variables 里逐项填入：
+
+| 变量名 | 填什么 |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | 第 1 步复制的 Project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | 第 1 步复制的 service_role key（只放服务端） |
+| `GMAIL_USER` | jinghengdu8@gmail.com |
+| `GMAIL_APP_PASSWORD` | 第 2 步生成的 16 位应用专用密码 |
+
+## 本地开发（可选）
+
+```bash
+npm install
+cp .env.example .env.local   # 按上表填好四项
+npm run dev
+```
+
+打开 http://localhost:3000 ，点右上角「登录 / 注册」即可测试注册流程。
+测试时请用真实邮箱注册一遍，确认能收到验证码、能登录、退出后能重新登录。
+
+## 账号说明
+
+- 注册用户是普通账号（role=user），登录后可看公开内容；内部研究成员的权限以后再单独做。
+- 一个邮箱只能注册一个账号；重复注册会在发验证码前和提交时都被拦下。
+- 忘记密码时用注册邮箱收重置验证码，重置后旧的登录状态全部注销。
