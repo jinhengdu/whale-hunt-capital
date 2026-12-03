@@ -310,10 +310,19 @@ type FredSeries = {
   value: number | null;
   date: string | null;
   releaseDate?: string | null;
+  nextRelease?: string | null;
   marketTime?: string | null;
   status?: MarketStatus;
   history: { date: string; value: number }[];
   error?: boolean;
+};
+
+type FredRevision = {
+  series: string;
+  obsDate: string;
+  oldValue: number;
+  newValue: number;
+  detectedAt: string;
 };
 
 function Sparkline({ history }: { history: { date: string; value: number }[] }) {
@@ -354,6 +363,7 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
   const tRef = useRef(t);
   tRef.current = t;
   const [series, setSeries] = useState<FredSeries[]>([]);
+  const [revisions, setRevisions] = useState<FredRevision[]>([]);
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -367,6 +377,7 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
         setConfigured(d?.configured === true);
         if (d?.configured) {
           setSeries(Array.isArray(d?.series) ? d.series : []);
+          setRevisions(Array.isArray(d?.revisions) ? d.revisions : []);
           setError(d?.error ?? "");
         }
       } catch {
@@ -388,6 +399,8 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
     );
   }
   if (error && series.length === 0) return <p className="loading">{error}</p>;
+  // 修正列表只显示当前展示的系列（市场页只展示 DGS，修正几乎不发生，列表为空即不显示）。
+  const shownRevisions = seriesIds ? revisions.filter((r) => seriesIds.includes(r.series)) : revisions;
   return (
     <div>
       <div className="grid grid-3">
@@ -426,6 +439,12 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
                   {new Date(s.releaseDate).toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US")}
                 </div>
               ) : null}
+              {s.nextRelease ? (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {t("market.nextRelease")}{" "}
+                  {new Date(`${s.nextRelease}T00:00:00Z`).toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { timeZone: "UTC" })}
+                </div>
+              ) : null}
               <Sparkline history={s.history.slice(-60)} />
             </div>
           );
@@ -434,6 +453,26 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
       <p className="muted" style={{ fontSize: 11, marginTop: 10 }}>
         {t("ms.fredNote")}
       </p>
+      <p className="muted" style={{ fontSize: 11, marginTop: 6 }}>
+        {t("macro.releaseDateNote")}
+      </p>
+      {shownRevisions.length > 0 ? (
+        <div style={{ marginTop: 12 }}>
+          <div className="metric-label">{t("macro.revisionsTitle")}</div>
+          {shownRevisions.map((r, i) => {
+            const nameKey = FRED_NAME_KEYS[r.series];
+            const label = nameKey ? t(nameKey) : r.series;
+            return (
+              <div key={`${r.series}-${r.obsDate}-${i}`} className="muted" style={{ fontSize: 12 }}>
+                {label} · {r.obsDate}：{fmt(r.oldValue)} → {fmt(r.newValue)}
+                {"（"}
+                {new Date(r.detectedAt).toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US")}
+                {"）"}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }

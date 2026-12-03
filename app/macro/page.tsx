@@ -27,7 +27,7 @@ export default function Macro() {
             <div className="eyebrow">FRED · 10 SERIES</div>
             <h2>{t("macro.yields")}</h2>
           </div>
-          <span className="tag">{t("tag.fredDaily")}</span>
+          <span className="tag">{t("tag.fredMixed")}</span>
         </div>
         <FredSection />
       </div>

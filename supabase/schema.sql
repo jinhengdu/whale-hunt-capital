@@ -214,3 +214,27 @@ create table if not exists public.auth_rate_limits (
 );
 alter table public.auth_rate_limits enable row level security;
 grant select, insert, update, delete on table public.auth_rate_limits to service_role;
+
+-- 0019 FRED 修正快照：本站每次拉取 FRED 后，把各系列最近 12 个观测值存快照；
+-- 同一观测日期数值变化即记一条修正（旧值 → 新值），供宏观页“最近修正”展示。
+-- 只允许 service_role（服务端）访问：开启 RLS 且不建任何公开策略。
+create table if not exists public.fred_snapshots (
+  series_id text not null,
+  obs_date date not null,
+  value numeric not null,
+  first_seen_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  primary key (series_id, obs_date)
+);
+create table if not exists public.fred_revisions (
+  id uuid primary key default gen_random_uuid(),
+  series_id text not null,
+  obs_date date not null,
+  old_value numeric not null,
+  new_value numeric not null,
+  detected_at timestamptz not null default now(),
+  unique (series_id, obs_date, old_value, new_value)
+);
+create index if not exists fred_revisions_detected_idx on public.fred_revisions (detected_at desc);
+alter table public.fred_snapshots enable row level security;
+alter table public.fred_revisions enable row level security;

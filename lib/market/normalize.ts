@@ -29,8 +29,11 @@ export interface MarketQuote {
 //   LIVE ≤ 20 分钟，DELAYED ≤ 60 分钟，STALE > 60 分钟。
 // - 会话收盘价（市场休市）：报价为上一交易日收盘，marketTime 为收盘时间；
 //   收盘价在 48 小时内属“最新可用”，标 DELAYED；超过 48 小时标 STALE。
-// - FRED 官方数据：按频率给窗口（日频 3 天、月频 45 天、季频 120 天）；
-//   在窗口内 LIVE，2 倍窗口内 DELAYED，超过 2 倍窗口 STALE。
+// - FRED 官方数据：日频用 3 天年龄窗口；月频/季频改按“距下次预期发布”判
+//   （见 fredNextReleaseDate）：下次发布日未到即 LIVE（当前值就是最新可用），
+//   过了预期日 14 天宽限内 DELAYED，超过宽限 STALE。旧的固定窗口（月频 45 天、
+//   季频 120 天）会在发布周期后半段把最新数据长期误标 DELAYED（如 2026-12-03
+//   时 10 月 CPI/PCE/就业与 Q3 GDP 全被误标），已废弃。
 export const LIVE_BINANCE_MS = 2 * 60 * 1000;
 export const DELAYED_BINANCE_MS = 15 * 60 * 1000;
 export const LIVE_DELAYED_SOURCE_MS = 20 * 60 * 1000;
@@ -39,18 +42,63 @@ export const CLOSE_FRESH_MS = 48 * 60 * 60 * 1000;
 
 export type QuoteProfile = "binance" | "delayed" | "fred";
 
-// FRED 各系列的预期更新窗口（按频率）：日频 3 天、月频 45 天、季频 120 天。
+// FRED 日频系列的预期更新窗口（3 天，含周末顺延）；月频/季频不再用固定窗口，
+// 改用 fredNextReleaseDate 算出的下次预期发布日。
 export const FRED_WINDOW_MS: Record<string, number> = {
   daily: 3 * 24 * 60 * 60 * 1000,
   monthly: 45 * 24 * 60 * 60 * 1000,
   quarterly: 120 * 24 * 60 * 60 * 1000,
 };
 
+// 下次预期发布日过了之后仍无新数据的宽限期（14 天）：宽限内 DELAYED，超过 STALE。
+export const FRED_RELEASE_GRACE_MS = 14 * 24 * 60 * 60 * 1000;
+
+// 各月频系列的官方发布节奏（BLS/BLS-BEA）：观测月 M 的数据在 M+1 月发布，
+// 下一次（M+1 月的数据）在 M+2 月发布；预期日取各机构发布窗口的偏晚一日，
+// 给发布日波动留余量：CPI 10–13 日→13 日；PCE 月末→30 日（2 月按当月最后一天）；
+// 失业率/非农为每月第一个星期五（1–7 日）→7 日。
+const FRED_MONTHLY_RELEASE_DAY: Record<string, number> = {
+  CPIAUCSL: 13,
+  CPILFESL: 13,
+  PCEPI: 30,
+  PCEPILFE: 30,
+  UNRATE: 7,
+  PAYEMS: 7,
+};
+
+// 某 FRED 系列在给定最新观测日期下的“下次预期发布日”（YYYY-MM-DD，UTC）。
+// 月频：观测月 +2 个月的预期日；季频：观测季下一季首日 + 120 天（BEA 提前值，
+// 季后约 1 个月，如 Q3 观测 2026-07-01 → 下次 2027-01-29，Q4 提前值）；
+// 日频返回 null（沿用 3 天年龄窗口）。观测日期非法时返回 null（调用方回退到年龄窗口）。
+export function fredNextReleaseDate(
+  seriesId: string,
+  frequency: "daily" | "monthly" | "quarterly",
+  obsDate: string | null | undefined,
+): string | null {
+  if (!obsDate || frequency === "daily") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(obsDate);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]) - 1; // 0 起的月份
+  const fmtDay = (yy: number, mm: number, dd: number) =>
+    new Date(Date.UTC(yy, mm, dd)).toISOString().slice(0, 10);
+  if (frequency === "monthly") {
+    const day = FRED_MONTHLY_RELEASE_DAY[seriesId] ?? 15;
+    const ty = mo + 2 >= 12 ? y + 1 : y;
+    const tm = (mo + 2) % 12;
+    const lastDay = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+    return fmtDay(ty, tm, Math.min(day, lastDay));
+  }
+  // quarterly：观测季下一季首日 + 120 天。
+  const nextQuarter = Date.UTC(y, mo + 3, 1) + 120 * 24 * 60 * 60 * 1000;
+  return new Date(nextQuarter).toISOString().slice(0, 10);
+}
+
 export function quoteStatus(
   marketTime: string | null | undefined,
   fetchedAt: Date,
   profile: QuoteProfile,
-  opts?: { isClose?: boolean; fredWindowMs?: number },
+  opts?: { isClose?: boolean; fredWindowMs?: number; fredNextRelease?: string | null },
 ): MarketStatus {
   if (!marketTime) return "ERROR";
   const mt = Date.parse(marketTime);
@@ -62,6 +110,16 @@ export function quoteStatus(
     return age <= CLOSE_FRESH_MS ? "DELAYED" : "STALE";
   }
   if (profile === "fred") {
+    // 月频/季频：按距下次预期发布判（下次发布日未到即 LIVE，过了预期日
+    // 14 天宽限内 DELAYED，超过宽限 STALE）；传了非法/空的预期日时回退到年龄窗口。
+    if (opts?.fredNextRelease) {
+      const nr = Date.parse(`${opts.fredNextRelease}T00:00:00Z`);
+      if (Number.isFinite(nr)) {
+        if (fetchedAt.getTime() < nr) return "LIVE";
+        if (fetchedAt.getTime() - nr <= FRED_RELEASE_GRACE_MS) return "DELAYED";
+        return "STALE";
+      }
+    }
     const win = opts?.fredWindowMs ?? FRED_WINDOW_MS.daily;
     if (age <= win) return "LIVE";
     if (age <= win * 2) return "DELAYED";
