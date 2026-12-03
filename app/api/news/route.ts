@@ -94,7 +94,17 @@ async function fetchEastmoney(): Promise<Item[]> {
 }
 
 export async function GET() {
-  const [a, b] = await Promise.all([fetchSina(), fetchEastmoney()]);
+  // 性能：新闻几分钟才更新一次，120 秒缓存；两个源各 6 秒封顶——
+  // 慢的那个超时就跳过、不等它，取先回来的那个（新浪主源、东财兜底）。
+  const withTimeout = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
+    Promise.race([
+      p,
+      new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+    ]);
+  const [a, b] = await Promise.all([
+    withTimeout(fetchSina(), 6000, [] as Item[]),
+    withTimeout(fetchEastmoney(), 6000, [] as Item[]),
+  ]);
   const seen = new Set<string>();
   const items = [...a, ...b]
     .filter((x) => {
@@ -114,6 +124,7 @@ export async function GET() {
   }
   return NextResponse.json(
     { asOf: new Date().toISOString(), items, sources },
-    { headers: { "Cache-Control": "no-store" } },
+    // 性能：新闻 120 秒缓存，重复访问命中 CDN（~0.1s）。
+    { headers: { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=120" } },
   );
 }

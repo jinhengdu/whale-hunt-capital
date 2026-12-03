@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 export const revalidate = 0;
 
 // 美股科技股：18 只龙头，用 TradingView 公开报价（scanner symbol 接口，无需 Key）。
-// 名单固定写死，与数据终端一致。约每 15–30 秒刷新一次，属快速轮询而非逐秒推送。
+// 名单固定写死，与数据终端一致。约每 60 秒刷新一次，属快速轮询而非逐秒推送。
 // nameZh 是中文名（中文模式显示），nameEn 是 Yahoo longName 的真实英文公司名
 // （英文模式显示，2026-12-03 实测核对；TradingView 的 name 字段只返回代码本身，没有公司名）。
 const STOCKS: { symbol: string; exchange: string; nameZh: string; nameEn: string }[] = [
@@ -77,8 +77,9 @@ export async function GET() {
     return NextResponse.json({ error: "美股科技股行情暂不可用" }, { status: 502 });
   }
   const missing = STOCKS.filter((s) => !stocks.some((x) => x.symbol === s.symbol)).map((s) => s.symbol);
+  // 性能：行情 30 秒缓存，重复访问命中 CDN（~0.1s），上游只在缓存过期时才拉。
   return NextResponse.json(
     { asOf: new Date().toISOString(), source: "TradingView 公开报价", items: stocks, missing },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
   );
 }

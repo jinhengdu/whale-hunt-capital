@@ -9,7 +9,8 @@ export async function GET(){
       const d=await r.json();
       return {symbol,price:d.lastPrice,change:d.priceChangePercent,volume:d.volume,eventTime:d.closeTime,source:"Binance Spot"};
     }));
-    return NextResponse.json(rows,{headers:{"Cache-Control":"no-store"}});
+    // 性能：ticker 快照 10 秒缓存（轮询已放宽到 15 秒，重复轮询命中 CDN）。
+    return NextResponse.json(rows,{headers:{"Cache-Control":"public, s-maxage=10, stale-while-revalidate=10"}});
   }catch{
     return NextResponse.json({error:"Market data temporarily unavailable"},{status:502});
   }

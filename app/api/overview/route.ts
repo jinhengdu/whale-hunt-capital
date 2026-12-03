@@ -79,8 +79,10 @@ export async function GET() {
   const goldSilverRatio =
     gold && silver && silver.price ? Number((gold.price / silver.price).toFixed(2)) : null;
   const missing = ITEMS.filter((x) => !items.some((y) => y.id === x.id)).map((x) => x.id);
+  // 性能：行情 30 秒缓存。Vercel Edge CDN 按 s-maxage 缓存，重复访问命中 CDN（~0.1s），
+  // 上游 Yahoo 只在缓存过期时才拉；stale-while-revalidate 让过期瞬间仍先返回旧值、后台刷新。
   return NextResponse.json(
     { asOf: new Date().toISOString(), source: "Yahoo Finance 公开报价", items, goldSilverRatio, missing },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
   );
 }

@@ -106,6 +106,7 @@ export async function GET() {
     }
     const byChange = [...stocks].sort((a, b) => b.changePercent - a.changePercent);
     const byAmount = [...stocks].sort((a, b) => b.amount - a.amount);
+    // 性能：行情 30 秒缓存，重复访问命中 CDN（~0.1s），上游只在缓存过期时才拉。
     return NextResponse.json(
       {
         asOf: new Date().toISOString(),
@@ -117,7 +118,7 @@ export async function GET() {
         topAmount: byAmount.slice(0, 5),
         rankingNote: "涨幅榜 / 跌幅榜 / 成交额榜基于站内 20 只蓝筹样本池计算，非全市场排名。",
       },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
     );
   } catch {
     return NextResponse.json({ error: "A 股行情暂不可用" }, { status: 502 });

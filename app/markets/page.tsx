@@ -1,8 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { MarketTicker } from "@/components/market-ticker";
-import { BtcChart } from "@/components/btc-chart";
+// 性能：lightweight-charts 很重（~60KB），用 dynamic import 拆成独立 chunk，
+// 只在市场页真正渲染 K 线时才下载；首页预取 /markets 时不再顺带下载图表库。
+const BtcChart = dynamic(() => import("@/components/btc-chart").then((m) => m.BtcChart), {
+  ssr: false,
+  loading: () => <p className="loading">Loading chart…</p>,
+});
 import {
   OverviewCards,
   FredSection,

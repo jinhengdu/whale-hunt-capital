@@ -184,7 +184,7 @@ function Change({ v, suffix = "%" }: { v: number | null | undefined; suffix?: st
 
 // ---------- 1. 贵金属与指数锚点卡片 ----------
 // 数据源：Yahoo Finance 公开报价（GC=F、SI=F、DX-Y.NYB、^GSPC、^IXIC、^DJI）。
-// 盘中报价，页面打开后每 30 秒刷新；快速轮询，可能延迟数秒至数分钟。
+// 盘中报价，页面打开后每 60 秒刷新；快速轮询，可能延迟数秒至数分钟。
 
 type OverviewItem = {
   id: string;
@@ -218,7 +218,7 @@ export function OverviewCards() {
       }
     }
     load();
-    const t = setInterval(load, 30 * 1000);
+    const t = setInterval(load, 60 * 1000);
     return () => {
       cancelled = true;
       clearInterval(t);
@@ -394,7 +394,7 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
 
 // ---------- 3. Crypto 全市场 ----------
 // 数据源：Binance 公开接口（全部 USDT 现货对，按 24h 成交额取前 100 名）。
-// 页面打开后每 30 秒刷新；快速轮询，可能延迟数秒至数分钟。
+// 页面打开后每 60 秒刷新；快速轮询，可能延迟数秒至数分钟。
 // 注意：BTC/ETH 的逐秒实时行情仍由上方的 MarketTicker（WebSocket）负责，本表不重复。
 
 type CryptoRow = {
@@ -431,7 +431,7 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
       }
     }
     load();
-    const t = setInterval(load, 30 * 1000);
+    const t = setInterval(load, 60 * 1000);
     return () => {
       cancelled = true;
       clearInterval(t);
@@ -516,7 +516,7 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
 }
 
 // ---------- 4. 美股科技股 ----------
-// 数据源：TradingView 公开报价。页面打开后每 20 秒刷新；快速轮询，可能延迟数秒至数分钟。
+// 数据源：TradingView 公开报价。页面打开后每 60 秒刷新；快速轮询，可能延迟数秒至数分钟。
 
 type UsRow = {
   symbol: string;
@@ -554,7 +554,7 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
       }
     }
     load();
-    const t = setInterval(load, 20 * 1000);
+    const t = setInterval(load, 60 * 1000);
     return () => {
       cancelled = true;
       clearInterval(t);
@@ -649,7 +649,7 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
 }
 
 // ---------- 5. A 股 ----------
-// 数据源：新浪财经公开行情。页面打开后每 20 秒刷新；快速轮询，可能延迟数秒至数分钟。
+// 数据源：新浪财经公开行情。页面打开后每 60 秒刷新；快速轮询，可能延迟数秒至数分钟。
 // 涨幅榜 / 跌幅榜 / 成交额榜基于蓝筹样本池，非全市场排名。
 
 type AshareRow = {
@@ -695,7 +695,7 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
       }
     }
     load();
-    const t = setInterval(load, 20 * 1000);
+    const t = setInterval(load, 60 * 1000);
     return () => {
       cancelled = true;
       clearInterval(t);
@@ -888,7 +888,7 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
       }
     }
     load();
-    const t = setInterval(load, 30 * 1000);
+    const t = setInterval(load, 60 * 1000);
     return () => {
       cancelled = true;
       clearInterval(t);

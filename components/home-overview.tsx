@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useLanguage, type DictKey } from "@/lib/i18n";
 
 // 首页市场概览：黄金、白银、DXY、BTC、ETH、上证 + 近期事件卡片。
-// 数据源：Yahoo（金银/DXY）· Binance（BTC/ETH）· 新浪（上证），页面打开后每 30 秒刷新。
+// 数据源：Yahoo（金银/DXY）· Binance（BTC/ETH）· 新浪（上证），页面打开后每 60 秒刷新。
 type Quote = { price?: number | string; changePercent?: number | null };
 
 export function HomeOverview() {
@@ -34,7 +34,7 @@ export function HomeOverview() {
       }
     }
     load();
-    const t = setInterval(load, 30 * 1000);
+    const t = setInterval(load, 60 * 1000);
     return () => {
       cancelled = true;
       clearInterval(t);

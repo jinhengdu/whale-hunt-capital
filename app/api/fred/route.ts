@@ -73,8 +73,9 @@ export async function GET(req: Request) {
   if (!ok) {
     return NextResponse.json({ configured: true, error: "FRED 数据暂不可用", series: results }, { status: 502 });
   }
+  // 性能：FRED 是日频官方数据（每天一个观测值），60 秒缓存足够；重复访问命中 CDN。
   return NextResponse.json(
     { configured: true, series: results },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } },
   );
 }

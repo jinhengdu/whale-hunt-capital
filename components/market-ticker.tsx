@@ -51,10 +51,12 @@ export function MarketTicker() {
         pollRef.current = null;
       }
     };
-    // WebSocket 不可用时的后备: 每 2 秒轮询服务端路由
+    // WebSocket 不可用时的后备: 每 15 秒轮询服务端路由。
+    // 原来是 2 秒——在中国连不上币安 WS 时，等于手机每分钟发 30 个请求，
+    // 每个都是一次“中国 → Vercel → 美国函数 → Binance”的完整往返；15 秒够用。
     const startPolling = () => {
       if (pollRef.current) return;
-      pollRef.current = setInterval(loadSnapshot, 2000);
+      pollRef.current = setInterval(loadSnapshot, 15000);
     };
     const stopRefresh = () => {
       if (refreshRef.current) {
