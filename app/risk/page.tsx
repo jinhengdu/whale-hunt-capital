@@ -16,7 +16,47 @@ type BacktestResult = {
   days: number;
 };
 
-const SCENARIOS: { nameKey: DictKey; descKey: DictKey; drop: (w: Record<string, number>) => number }[] = [
+// 压力测试的因子敏感度：组合日收益对因子日收益的 OLS 回归斜率 β。
+// 因子历史取 /api/history（Yahoo 日线：美元指数 DXY / 黄金 GC=F / 标普 500）。
+// 组合 7×24 交易、因子周末休市，回归按因子交易日对齐：组合收益取同一
+// 起止日期区间的收益（周末为 3 日收益），休市日不进入样本。
+type FactorKey = "dxy" | "gold" | "sp500";
+type FactorBeta = { beta: number; corr: number; n: number };
+type Betas = Partial<Record<FactorKey, FactorBeta>>;
+type HistCache = {
+  dates: string[]; // 组合各标的共有的交易日（升序）
+  closes: Record<string, number[]>; // 与 dates 对齐的各标的收盘价
+  factors: Partial<Record<FactorKey, { date: string; close: number }[]>>;
+};
+
+const FACTOR_SLUGS: { key: FactorKey; slug: string }[] = [
+  { key: "dxy", slug: "dxy" },
+  { key: "gold", slug: "gold" },
+  { key: "sp500", slug: "sp500" },
+];
+
+// 单因子 OLS 回归（带截距）：y = α + βx。样本不足或因子无波动时返回 null。
+function olsBeta(xs: number[], ys: number[]): FactorBeta | null {
+  const n = xs.length;
+  if (n < 20) return null;
+  const mx = xs.reduce((a, b) => a + b, 0) / n;
+  const my = ys.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0;
+  let sxx = 0;
+  let syy = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = xs[i] - mx;
+    const dy = ys[i] - my;
+    sxy += dx * dy;
+    sxx += dx * dx;
+    syy += dy * dy;
+  }
+  if (sxx === 0 || syy === 0) return null;
+  return { beta: sxy / sxx, corr: sxy / Math.sqrt(sxx * syy), n };
+}
+
+// drop 返回组合模拟跌幅（正数 = 跌，负数 = 涨）；null = 无法计算，页面显示 —。
+const SCENARIOS: { nameKey: DictKey; descKey: DictKey; drop: (w: Record<string, number>, betas: Betas | null) => number | null }[] = [
   { nameKey: "risk.sc1.name", descKey: "risk.sc1.desc", drop: (w: Record<string, number>) => {
     let d = 0;
     for (const [sym, weight] of Object.entries(w)) {
@@ -29,12 +69,24 @@ const SCENARIOS: { nameKey: DictKey; descKey: DictKey; drop: (w: Record<string, 
     for (const weight of Object.values(w)) d += weight * 0.3;
     return d * 100;
   } },
-  { nameKey: "risk.sc3.name", descKey: "risk.sc3.desc", drop: (w: Record<string, number>) => {
-    const total = Object.values(w).reduce((a, b) => a + b, 0);
-    return total > 0 ? 8 : 0;
+  // sc3–sc5：冲击响应按近 90 天日收益回归的因子 β 估算，不再写死。
+  // DXY +3%：组合收益 = β_DXY × 3%，跌幅 = -β_DXY × 3%。
+  { nameKey: "risk.sc3.name", descKey: "risk.sc3.desc", drop: (_w: Record<string, number>, betas: Betas | null) => {
+    const b = betas?.dxy;
+    return b ? -b.beta * 0.03 * 100 : null;
   } },
-  { nameKey: "risk.sc4.name", descKey: "risk.sc4.desc", drop: () => 0 },
-  { nameKey: "risk.sc5.name", descKey: "risk.sc5.desc", drop: () => 0 },
+  // 黄金 -10%：组合收益 = β_黄金 × (-10%)，跌幅 = β_黄金 × 10%。
+  // 组合本身无黄金持仓，联动来自历史相关性。
+  { nameKey: "risk.sc4.name", descKey: "risk.sc4.desc", drop: (_w: Record<string, number>, betas: Betas | null) => {
+    const b = betas?.gold;
+    return b ? b.beta * 0.1 * 100 : null;
+  } },
+  // 美股 -15%（以标普 500 为代表）：组合收益 = β_标普 × (-15%)，跌幅 = β_标普 × 15%。
+  // 组合本身无美股持仓，联动来自历史相关性。
+  { nameKey: "risk.sc5.name", descKey: "risk.sc5.desc", drop: (_w: Record<string, number>, betas: Betas | null) => {
+    const b = betas?.sp500;
+    return b ? b.beta * 0.15 * 100 : null;
+  } },
 ];
 
 export default function RiskPage() {
@@ -44,6 +96,8 @@ export default function RiskPage() {
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
+  // 回测时缓存的 K 线 + 因子历史：换权重不换标的时 β 自动重算，换标的后需重新运行回测。
+  const [histCache, setHistCache] = useState<HistCache | null>(null);
 
   useEffect(() => {
     fetch("/api/crypto")
@@ -59,6 +113,49 @@ export default function RiskPage() {
     for (const [k, v] of Object.entries(weights)) out[k] = v / totalWeight;
     return out;
   }, [weights, totalWeight]);
+
+  // 因子 β：按当前权重从缓存的 K 线 + 因子历史重算（OLS 回归，见文件头注释）。
+  // 未运行回测、或组合标的换了（新标的无缓存历史）时为 null，对应情景显示 —。
+  const betas: Betas | null = useMemo(() => {
+    if (!histCache) return null;
+    const syms = Object.keys(normalized);
+    if (syms.length === 0) return null;
+    if (syms.some((s) => !(s in histCache.closes))) return null;
+    const values = [100];
+    for (let i = 1; i < histCache.dates.length; i++) {
+      let dayRet = 0;
+      for (const s of syms) {
+        dayRet += normalized[s] * (histCache.closes[s][i] / histCache.closes[s][i - 1] - 1);
+      }
+      values.push(values[values.length - 1] * (1 + dayRet));
+    }
+    const port = new Map(histCache.dates.map((d, i) => [d, values[i]]));
+    const out: Betas = {};
+    (Object.keys(histCache.factors) as FactorKey[]).forEach((key) => {
+      const bars = histCache.factors[key];
+      if (!bars || bars.length < 2) return;
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (let j = 1; j < bars.length; j++) {
+        const p0 = port.get(bars[j - 1].date);
+        const p1 = port.get(bars[j].date);
+        if (p0 === undefined || p1 === undefined) continue;
+        xs.push(bars[j].close / bars[j - 1].close - 1);
+        ys.push(p1 / p0 - 1);
+      }
+      const b = olsBeta(xs, ys);
+      if (b) out[key] = b;
+    });
+    return out;
+  }, [histCache, normalized]);
+
+  // 因子 β 展示：-0.16 (r=-0.02)，缺失时为 —。
+  const betaText = (b: FactorBeta | undefined) =>
+    b ? `${b.beta.toFixed(2)} (r=${b.corr.toFixed(2)})` : "—";
+  const betaNs = (["dxy", "gold", "sp500"] as FactorKey[])
+    .map((k) => betas?.[k]?.n)
+    .filter((n): n is number => typeof n === "number");
+  const betaN = betaNs.length > 0 ? Math.min(...betaNs) : 0;
 
   const toggleSymbol = (sym: string) => {
     setWeights((prev) => {
@@ -78,13 +175,35 @@ export default function RiskPage() {
     }
     setRunning(true);
     setError("");
+    // 因子历史与 K 线并行拉取；因子接口失败不影响回测结果，该因子只记为缺失。
+    const factorPromise = Promise.all(
+      FACTOR_SLUGS.map(async ({ key, slug }) => {
+        try {
+          const r = await fetch(`/api/history?slug=${slug}&range=3mo`);
+          if (!r.ok) return { key, bars: null as { date: string; close: number }[] | null };
+          const d = await r.json();
+          const bars = Array.isArray(d?.bars)
+            ? (d.bars as { date: string; close: number }[])
+                .filter((b) => typeof b?.date === "string" && Number.isFinite(Number(b?.close)))
+                .map((b) => ({ date: b.date, close: Number(b.close) }))
+            : [];
+          return { key, bars: bars.length > 0 ? bars : null };
+        } catch {
+          return { key, bars: null as { date: string; close: number }[] | null };
+        }
+      }),
+    );
     try {
       const series = await Promise.all(
         syms.map(async (sym) => {
           const r = await fetch(`/api/klines?symbol=${sym}&interval=1d&limit=90`);
           if (!r.ok) throw new Error(sym);
           const rows = (await r.json()) as [number, string, string, string, string][];
-          return { sym, closes: rows.map((k) => Number(k[4])) };
+          return {
+            sym,
+            closes: rows.map((k) => Number(k[4])),
+            dates: rows.map((k) => new Date(Number(k[0])).toISOString().slice(0, 10)),
+          };
         }),
       );
       const n = Math.min(...series.map((s) => s.closes.length));
@@ -119,6 +238,25 @@ export default function RiskPage() {
         worstDay,
         days: n,
       });
+      // 压力测试因子 β 的缓存：各标的共有的交易日 + 对齐的收盘价 + 因子历史。
+      // 回测本身已完成，这里失败不影响回测结果。
+      try {
+        const factorResults = await factorPromise;
+        const dateSets = series.map((s) => new Set(s.dates));
+        const common = series[0].dates.filter((d) => dateSets.every((set) => set.has(d))).sort();
+        const closes: Record<string, number[]> = {};
+        for (const s of series) {
+          const m = new Map(s.dates.map((d, i) => [d, s.closes[i]]));
+          closes[s.sym] = common.map((d) => m.get(d) as number);
+        }
+        const factors: HistCache["factors"] = {};
+        for (const { key, bars } of factorResults) {
+          if (bars) factors[key] = bars;
+        }
+        if (common.length >= 20) setHistCache({ dates: common, closes, factors });
+      } catch {
+        // 因子缓存失败不影响回测结果，对应情景显示 —
+      }
     } catch {
       setError(t("risk.dataError"));
     } finally {
@@ -217,21 +355,39 @@ export default function RiskPage() {
               </tr>
             </thead>
             <tbody>
-              {SCENARIOS.map((s) => (
-                <tr key={s.nameKey}>
-                  <td>{t(s.nameKey)}</td>
-                  <td className="muted">{t(s.descKey)}</td>
-                  <td className={s.drop(normalized) > 0 ? "negative" : ""}>
-                    {Object.keys(normalized).length === 0 ? "—" : `-${s.drop(normalized).toFixed(2)}%`}
-                  </td>
-                </tr>
-              ))}
+              {SCENARIOS.map((s) => {
+                const hasWeights = Object.keys(normalized).length > 0;
+                const v = hasWeights ? s.drop(normalized, betas) : null;
+                return (
+                  <tr key={s.nameKey}>
+                    <td>{t(s.nameKey)}</td>
+                    <td className="muted">{t(s.descKey)}</td>
+                    <td className={v !== null && v > 0 ? "negative" : v !== null && v < 0 ? "positive" : ""}>
+                      {v === null ? "—" : v > 0 ? `-${v.toFixed(2)}%` : v < 0 ? `+${(-v).toFixed(2)}%` : "0.00%"}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
         {Object.keys(normalized).length === 0 ? (
           <p className="muted" style={{ fontSize: 12 }}>{t("risk.needWeights")}</p>
         ) : null}
+        {betas === null ? (
+          <p className="muted" style={{ fontSize: 12 }}>{t("risk.stressNeedBacktest")}</p>
+        ) : betaNs.length === 0 ? (
+          <p className="muted" style={{ fontSize: 12 }}>{t("risk.stressNoFactor")}</p>
+        ) : (
+          <p className="muted" style={{ fontSize: 12 }}>
+            {t("risk.stressBetas", {
+              dxy: betaText(betas.dxy),
+              gold: betaText(betas.gold),
+              spx: betaText(betas.sp500),
+              n: betaN,
+            })}
+          </p>
+        )}
         <div className="notice">{t("risk.stressNote")}</div>
       </div>
     </div>
