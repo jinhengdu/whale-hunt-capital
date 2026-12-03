@@ -141,6 +141,9 @@ create table if not exists public.predictions (
     check (result in ('pending', 'correct', 'wrong')),
   outcome text not null default 'pending'
     check (outcome in ('pending', 'correct', 'wrong')),
+  settlement_rule text not null default '',
+  resolved_at timestamptz,
+  resolved_by uuid references public.members(id) on delete set null,
   created_at timestamptz not null default now()
 );
 create index if not exists predictions_created_idx on public.predictions (created_at desc);
@@ -152,8 +155,21 @@ create table if not exists public.prediction_corrections (
 );
 create index if not exists prediction_corrections_prediction_idx
   on public.prediction_corrections (prediction_id, created_at);
+create table if not exists public.prediction_audit_log (
+  id uuid primary key default gen_random_uuid(),
+  prediction_id uuid not null references public.predictions(id) on delete cascade,
+  action text not null check (action in ('create', 'resolve', 'correct', 'reopen')),
+  actor_member_id uuid references public.members(id) on delete set null,
+  old_outcome text,
+  new_outcome text,
+  reason text,
+  created_at timestamptz not null default now()
+);
+create index if not exists prediction_audit_log_prediction_idx
+  on public.prediction_audit_log (prediction_id, created_at desc);
 alter table public.predictions enable row level security;
 alter table public.prediction_corrections enable row level security;
+alter table public.prediction_audit_log enable row level security;
 
 -- 0011 交易策略
 create table if not exists public.strategies (

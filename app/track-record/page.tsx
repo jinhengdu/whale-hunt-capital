@@ -17,10 +17,24 @@ type Prediction = {
   probability: number;
   result: string;
   outcome: string;
+  settlement_rule: string;
+  resolved_at: string | null;
+  resolved_by: string | null;
   created_at: string;
 };
 
 type Correction = { id: string; prediction_id: string; note: string; created_at: string };
+
+type AuditEntry = {
+  id: string;
+  prediction_id: string;
+  action: string;
+  actor_member_id: string | null;
+  old_outcome: string | null;
+  new_outcome: string | null;
+  reason: string | null;
+  created_at: string;
+};
 
 const BUCKETS = [
   { label: "0–20%", min: 0, max: 20 },
@@ -36,6 +50,8 @@ export default function TrackRecordPage() {
   const { isInternal } = useMe();
   const [items, setItems] = useState<Prediction[]>([]);
   const [corrections, setCorrections] = useState<Correction[]>([]);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [resolvers, setResolvers] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
   const [subject, setSubject] = useState("");
@@ -43,8 +59,10 @@ export default function TrackRecordPage() {
   const [horizon, setHorizon] = useState("");
   const [targetRange, setTargetRange] = useState("");
   const [invalidation, setInvalidation] = useState("");
+  const [settlementRule, setSettlementRule] = useState("");
   const [probability, setProbability] = useState("60");
   const [noteById, setNoteById] = useState<Record<string, string>>({});
+  const [reasonById, setReasonById] = useState<Record<string, string>>({});
 
   const load = async () => {
     try {
@@ -52,6 +70,8 @@ export default function TrackRecordPage() {
       const d = await r.json();
       setItems(Array.isArray(d?.items) ? d.items : []);
       setCorrections(Array.isArray(d?.corrections) ? d.corrections : []);
+      setAudit(Array.isArray(d?.audit) ? d.audit : []);
+      setResolvers(typeof d?.resolvers === "object" && d.resolvers !== null ? d.resolvers : {});
     } finally {
       setLoading(false);
     }
@@ -97,7 +117,7 @@ export default function TrackRecordPage() {
     const r = await fetch("/api/predictions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subject: subject.trim(), judgment: judgment.trim(), horizon, target_range: targetRange, invalidation, probability: p }),
+      body: JSON.stringify({ subject: subject.trim(), judgment: judgment.trim(), horizon, target_range: targetRange, invalidation, settlement_rule: settlementRule.trim(), probability: p }),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -110,16 +130,25 @@ export default function TrackRecordPage() {
     setHorizon("");
     setTargetRange("");
     setInvalidation("");
+    setSettlementRule("");
     setProbability("60");
     load();
   };
 
   const resolve = async (id: string, outcome: string) => {
-    await fetch("/api/predictions/resolve", {
+    const reason = (reasonById[id] ?? "").trim();
+    const r = await fetch("/api/predictions/resolve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, outcome }),
+      body: JSON.stringify({ id, outcome, reason }),
     });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setMsg(d?.error ?? t("track.resolveFail"));
+      return;
+    }
+    setMsg("");
+    setReasonById((prev) => ({ ...prev, [id]: "" }));
     load();
   };
 
@@ -201,6 +230,8 @@ export default function TrackRecordPage() {
           </div>
           <label className="label">{t("track.invalidation")}</label>
           <input className="input" value={invalidation} onChange={(e) => setInvalidation(e.target.value)} placeholder={t("track.invalidationPh")} />
+          <label className="label">{t("track.settlementRule")}</label>
+          <input className="input" value={settlementRule} onChange={(e) => setSettlementRule(e.target.value)} placeholder={t("track.settlementRulePh")} />
           <label className="label">{t("track.probability")}</label>
           <input className="input" value={probability} onChange={(e) => setProbability(e.target.value)} inputMode="decimal" />
           <button type="button" className="btn" onClick={publish}>{t("track.publishBtn")}</button>
@@ -233,6 +264,13 @@ export default function TrackRecordPage() {
               <div className="muted" style={{ fontSize: 13, lineHeight: 1.8 }}>
                 {x.target_range ? <div>{t("track.targetLabel")}{x.target_range}</div> : null}
                 {x.invalidation ? <div>{t("track.invalidationLabel")}{x.invalidation}</div> : null}
+                {x.settlement_rule ? <div>{t("track.settlementRuleLabel")}{x.settlement_rule}</div> : null}
+                {x.outcome !== "pending" && x.resolved_at ? (
+                  <div>
+                    {t("track.settledAtLabel")}{new Date(x.resolved_at).toLocaleString(timeLocale, { hour12: false })}
+                    {x.resolved_by ? ` · ${t("track.settledByLabel")}${resolvers[x.resolved_by] ?? x.resolved_by}` : ""}
+                  </div>
+                ) : null}
               </div>
               {corr.length > 0 ? (
                 <div style={{ marginTop: 12, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
@@ -245,11 +283,41 @@ export default function TrackRecordPage() {
                   ))}
                 </div>
               ) : null}
+              {isInternal && audit.filter((a) => a.prediction_id === x.id).length > 0 ? (
+                <div style={{ marginTop: 12, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+                  <div className="label">{t("track.history")}</div>
+                  {audit.filter((a) => a.prediction_id === x.id).map((a) => {
+                    const actionLabel =
+                      a.action === "create" ? t("track.actionCreate")
+                      : a.action === "resolve" ? t("track.actionResolve")
+                      : a.action === "correct" ? t("track.actionCorrect")
+                      : t("track.actionReopen");
+                    const outLabel = (o: string | null) =>
+                      o === "correct" ? t("track.correct") : o === "wrong" ? t("track.wrong") : o === "pending" ? t("track.pending") : "—";
+                    return (
+                      <div key={a.id} style={{ fontSize: 13, lineHeight: 1.8, marginTop: 6 }}>
+                        <span className="muted">{new Date(a.created_at).toLocaleString(timeLocale, { hour12: false })} · </span>
+                        {a.actor_member_id ? `${resolvers[a.actor_member_id] ?? a.actor_member_id}：` : ""}
+                        {actionLabel}
+                        {a.old_outcome !== null || a.new_outcome !== null ? `（${outLabel(a.old_outcome)} → ${outLabel(a.new_outcome)}）` : ""}
+                        {a.reason ? `，${a.reason}` : ""}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
               {isInternal ? (
                 <div style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                   <button type="button" className="auth-tab" onClick={() => resolve(x.id, "correct")}>{t("track.markCorrect")}</button>
                   <button type="button" className="auth-tab" onClick={() => resolve(x.id, "wrong")}>{t("track.markWrong")}</button>
                   <button type="button" className="auth-tab" onClick={() => resolve(x.id, "pending")}>{t("track.backPending")}</button>
+                  <input
+                    className="input"
+                    style={{ maxWidth: 320, margin: 0 }}
+                    placeholder={t("track.reasonPh")}
+                    value={reasonById[x.id] ?? ""}
+                    onChange={(e) => setReasonById((prev) => ({ ...prev, [x.id]: e.target.value }))}
+                  />
                   <input
                     className="input"
                     style={{ maxWidth: 320, margin: 0 }}
@@ -259,6 +327,9 @@ export default function TrackRecordPage() {
                   />
                   <button type="button" className="auth-tab" onClick={() => addCorrection(x.id)}>{t("track.addCorrection")}</button>
                 </div>
+              ) : null}
+              {isInternal && x.outcome !== "pending" ? (
+                <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>{t("track.flipNote")}</div>
               ) : null}
             </div>
           );
