@@ -207,7 +207,12 @@ async function fetchYahooQuotes(fetchedAt: Date): Promise<Map<string, Quote> | n
       }
       if (bars.length === 0) return null;
       const last = bars[bars.length - 1];
-      const prevBar = bars.length > 1 ? bars[bars.length - 2] : null;
+      // 昨日收盘必须取自上一根真实日线：雅虎对 399006.SZ（创业板指）、
+      // 000300.SS（沪深300）只返回 1 根日线（即使 range=3mo），此时没有上一根
+      // 日线——绝不能拿当日开盘价冒充昨收（会把 -0.8% 算成 0%）。只有 1 根日线
+      // 的品种本条返回 null，由调用方用腾讯补全；腾讯也拿不到时该品种缺省展示。
+      if (bars.length < 2) return null;
+      const prevBar = bars[bars.length - 2];
       const meta = result?.meta ?? {};
       const rmt =
         typeof meta.regularMarketTime === "number" && meta.regularMarketTime > 0
@@ -220,7 +225,7 @@ async function fetchYahooQuotes(fetchedAt: Date): Promise<Map<string, Quote> | n
         x.code,
         x.name,
         last.close,
-        prevBar?.close ?? last.open,
+        prevBar.close,
         last.open,
         last.high,
         last.low,
@@ -403,6 +408,25 @@ export async function GET(req: Request) {
       }
     }
     if (!map || !used || map.size === 0) throw new Error("all sources failed");
+    // 雅虎主源补全：雅虎对个别指数（创业板指、沪深300）只返回 1 根日线、算不出
+    // 昨收时，该品种用腾讯单条补全（逐条 source 字段如实标注）；腾讯也拿不到时
+    // 该品种缺省展示，绝不拿开盘价冒充昨收。补全只发生在雅虎主源时。
+    let completedNames: string[] = [];
+    if (used === "yahoo") {
+      const missing = [...INDICES, ...POOL].filter((x) => !map!.has(x.code));
+      if (missing.length > 0) {
+        const tx = await fetchTencentQuotes(fetchedAt);
+        if (tx) {
+          for (const m of missing) {
+            const q = tx.get(m.code);
+            if (q) {
+              map.set(m.code, q);
+              completedNames.push(m.name);
+            }
+          }
+        }
+      }
+    }
     const indices = INDICES.map((x) => map.get(x.code)).filter((x): x is Quote => !!x);
     const stocks = POOL.map((x) => map.get(x.code)).filter((x): x is Quote => !!x);
     if (indices.length === 0 && stocks.length === 0) {
@@ -421,7 +445,10 @@ export async function GET(req: Request) {
       {
         asOf: fetchedAt.toISOString(),
         fetchedAt: fetchedAt.toISOString(),
-        source: SOURCE_RESPONSE_LABEL[used],
+        source:
+          completedNames.length > 0
+            ? `${SOURCE_RESPONSE_LABEL[used]}（${completedNames.join("、")}由腾讯行情提供）`
+            : SOURCE_RESPONSE_LABEL[used],
         sourceKey: used,
         status: worstStatus(all.map((x) => x.status)),
         indices,
