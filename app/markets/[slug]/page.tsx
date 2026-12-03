@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -92,15 +92,56 @@ export default function InstrumentDetail() {
   const [error, setError] = useState("");
   const watch = useWatchlist();
 
-  const wrapRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const ma20Ref = useRef<ISeriesApi<"Line"> | null>(null);
   const ma50Ref = useRef<ISeriesApi<"Line"> | null>(null);
+  const roRef = useRef<ResizeObserver | null>(null);
+  const dataRef = useRef<History | null>(null);
+  dataRef.current = data;
 
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
+  // 把日线画到图表上（K 线 + MA20/MA50）。
+  const paintChart = useCallback((d: History) => {
+    if (!candleRef.current || !ma20Ref.current || !ma50Ref.current || !chartRef.current) return;
+    const toTs = (date: string) => Math.floor(Date.parse(`${date}T00:00:00Z`) / 1000) as UTCTimestamp;
+    candleRef.current.setData(
+      d.bars.map((b) => ({ time: toTs(b.date), open: b.open, high: b.high, low: b.low, close: b.close })),
+    );
+    const closes = d.bars.map((b) => b.close);
+    const ma20 = ma(closes, 20);
+    const ma50 = ma(closes, 50);
+    ma20Ref.current.setData(
+      d.bars
+        .map((b, i) => (ma20[i] === null ? null : { time: toTs(b.date), value: ma20[i] as number }))
+        .filter((x): x is { time: UTCTimestamp; value: number } => x !== null),
+    );
+    ma50Ref.current.setData(
+      d.bars
+        .map((b, i) => (ma50[i] === null ? null : { time: toTs(b.date), value: ma50[i] as number }))
+        .filter((x): x is { time: UTCTimestamp; value: number } => x !== null),
+    );
+    chartRef.current.timeScale().fitContent();
+  }, []);
+
+  // 图表容器只在数据加载后才渲染（loading 分支没有它），所以不能在挂载时创建图表；
+  // 用回调 ref：容器挂载时创建图表（数据若已到就立即画上），卸载时销毁。
+  // 之前挂载时创建的方式导致 wrapRef.current 为 null、图表从未创建，图表区一直空白。
+  const chartContainerRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) {
+      if (roRef.current) {
+        roRef.current.disconnect();
+        roRef.current = null;
+      }
+      if (chartRef.current) {
+        chartRef.current.remove();
+        chartRef.current = null;
+        candleRef.current = null;
+        ma20Ref.current = null;
+        ma50Ref.current = null;
+      }
+      return;
+    }
+    if (chartRef.current) return;
     const chart = createChart(el, {
       width: el.clientWidth,
       height: 320,
@@ -126,15 +167,10 @@ export default function InstrumentDetail() {
       chart.applyOptions({ width: el.clientWidth, height: 320 });
     });
     ro.observe(el);
-    return () => {
-      ro.disconnect();
-      chart.remove();
-      chartRef.current = null;
-      candleRef.current = null;
-      ma20Ref.current = null;
-      ma50Ref.current = null;
-    };
-  }, []);
+    roRef.current = ro;
+    const d = dataRef.current;
+    if (d) paintChart(d);
+  }, [paintChart]);
 
   useEffect(() => {
     if (!inst) {
@@ -173,25 +209,8 @@ export default function InstrumentDetail() {
 
   useEffect(() => {
     if (!data) return;
-    const toTs = (date: string) => Math.floor(Date.parse(`${date}T00:00:00Z`) / 1000) as UTCTimestamp;
-    candleRef.current?.setData(
-      data.bars.map((b) => ({ time: toTs(b.date), open: b.open, high: b.high, low: b.low, close: b.close })),
-    );
-    const closes = data.bars.map((b) => b.close);
-    const ma20 = ma(closes, 20);
-    const ma50 = ma(closes, 50);
-    ma20Ref.current?.setData(
-      data.bars
-        .map((b, i) => (ma20[i] === null ? null : { time: toTs(b.date), value: ma20[i] as number }))
-        .filter((x): x is { time: UTCTimestamp; value: number } => x !== null),
-    );
-    ma50Ref.current?.setData(
-      data.bars
-        .map((b, i) => (ma50[i] === null ? null : { time: toTs(b.date), value: ma50[i] as number }))
-        .filter((x): x is { time: UTCTimestamp; value: number } => x !== null),
-    );
-    chartRef.current?.timeScale().fitContent();
-  }, [data]);
+    paintChart(data);
+  }, [data, paintChart]);
 
   const rangeStats = useMemo(() => {
     if (!data || data.bars.length === 0) return null;
@@ -217,6 +236,16 @@ export default function InstrumentDetail() {
   const priceDigits = inst.kind === "crypto" && data && data.price < 1 ? 4 : 2;
   const cur = data?.currency ?? inst.currency;
 
+  // 全球品种的标题要随语言切换：/api/history 返回的 name 是中文名（刻意不用
+  // Yahoo 的期货合约名），英文模式用 instruments.ts 里的英文名；其他品种
+  //（美股/A 股/crypto）用接口返回的真实名（Yahoo 公司名 / 币对名）。
+  const displayName =
+    inst.kind === "global"
+      ? locale === "en"
+        ? inst.nameEn ?? inst.name
+        : inst.name
+      : data?.name ?? inst.name;
+
   const stat = (label: string, value: string) => (
     <div className="card">
       <div className="metric-label">{label}</div>
@@ -231,7 +260,7 @@ export default function InstrumentDetail() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
           <div>
             <div className="eyebrow">{inst.kind === "global" ? "METALS & INDICES" : inst.kind.toUpperCase()}</div>
-            <h1 style={{ margin: "4px 0" }}>{data?.name ?? inst.name}</h1>
+            <h1 style={{ margin: "4px 0" }}>{displayName}</h1>
             <div className="muted" style={{ fontSize: 13 }}>
               {inst.symbol}
               {data ? ` · ${t("detail.source")} ${data.source}` : ""}
@@ -311,7 +340,7 @@ export default function InstrumentDetail() {
                 </button>
               ))}
             </div>
-            <div ref={wrapRef} style={{ width: "100%", height: 320 }} />
+            <div ref={chartContainerRef} style={{ width: "100%", height: 320 }} />
             {rangeStats ? (
               <div className="grid grid-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", marginTop: 16 }}>
                 {stat(

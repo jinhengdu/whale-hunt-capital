@@ -4,30 +4,33 @@ export const revalidate = 0;
 
 // 美股科技股：18 只龙头，用 TradingView 公开报价（scanner symbol 接口，无需 Key）。
 // 名单固定写死，与数据终端一致。约每 15–30 秒刷新一次，属快速轮询而非逐秒推送。
-const STOCKS: { symbol: string; exchange: string; nameZh: string }[] = [
-  { symbol: "AAPL", exchange: "NASDAQ", nameZh: "苹果" },
-  { symbol: "NVDA", exchange: "NASDAQ", nameZh: "英伟达" },
-  { symbol: "GOOGL", exchange: "NASDAQ", nameZh: "谷歌" },
-  { symbol: "MSFT", exchange: "NASDAQ", nameZh: "微软" },
-  { symbol: "AMZN", exchange: "NASDAQ", nameZh: "亚马逊" },
-  { symbol: "TSM", exchange: "NYSE", nameZh: "台积电" },
-  { symbol: "TSLA", exchange: "NASDAQ", nameZh: "特斯拉" },
-  { symbol: "META", exchange: "NASDAQ", nameZh: "Meta" },
-  { symbol: "AVGO", exchange: "NASDAQ", nameZh: "博通" },
-  { symbol: "MU", exchange: "NASDAQ", nameZh: "美光科技" },
-  { symbol: "AMD", exchange: "NASDAQ", nameZh: "超威半导体" },
-  { symbol: "ASML", exchange: "NASDAQ", nameZh: "阿斯麦" },
-  { symbol: "PLTR", exchange: "NASDAQ", nameZh: "Palantir" },
-  { symbol: "INTC", exchange: "NASDAQ", nameZh: "英特尔" },
-  { symbol: "NFLX", exchange: "NASDAQ", nameZh: "奈飞" },
-  { symbol: "ARM", exchange: "NASDAQ", nameZh: "Arm" },
-  { symbol: "QCOM", exchange: "NASDAQ", nameZh: "高通" },
-  { symbol: "SMCI", exchange: "NASDAQ", nameZh: "超微电脑" },
+// nameZh 是中文名（中文模式显示），nameEn 是 Yahoo longName 的真实英文公司名
+// （英文模式显示，2026-12-03 实测核对；TradingView 的 name 字段只返回代码本身，没有公司名）。
+const STOCKS: { symbol: string; exchange: string; nameZh: string; nameEn: string }[] = [
+  { symbol: "AAPL", exchange: "NASDAQ", nameZh: "苹果", nameEn: "Apple Inc." },
+  { symbol: "NVDA", exchange: "NASDAQ", nameZh: "英伟达", nameEn: "NVIDIA Corporation" },
+  { symbol: "GOOGL", exchange: "NASDAQ", nameZh: "谷歌", nameEn: "Alphabet Inc." },
+  { symbol: "MSFT", exchange: "NASDAQ", nameZh: "微软", nameEn: "Microsoft Corporation" },
+  { symbol: "AMZN", exchange: "NASDAQ", nameZh: "亚马逊", nameEn: "Amazon.com, Inc." },
+  { symbol: "TSM", exchange: "NYSE", nameZh: "台积电", nameEn: "Taiwan Semiconductor Manufacturing Company Limited" },
+  { symbol: "TSLA", exchange: "NASDAQ", nameZh: "特斯拉", nameEn: "Tesla, Inc." },
+  { symbol: "META", exchange: "NASDAQ", nameZh: "Meta", nameEn: "Meta Platforms, Inc." },
+  { symbol: "AVGO", exchange: "NASDAQ", nameZh: "博通", nameEn: "Broadcom Inc." },
+  { symbol: "MU", exchange: "NASDAQ", nameZh: "美光科技", nameEn: "Micron Technology, Inc." },
+  { symbol: "AMD", exchange: "NASDAQ", nameZh: "超威半导体", nameEn: "Advanced Micro Devices, Inc." },
+  { symbol: "ASML", exchange: "NASDAQ", nameZh: "阿斯麦", nameEn: "ASML Holding N.V." },
+  { symbol: "PLTR", exchange: "NASDAQ", nameZh: "Palantir", nameEn: "Palantir Technologies Inc." },
+  { symbol: "INTC", exchange: "NASDAQ", nameZh: "英特尔", nameEn: "Intel Corporation" },
+  { symbol: "NFLX", exchange: "NASDAQ", nameZh: "奈飞", nameEn: "Netflix, Inc." },
+  { symbol: "ARM", exchange: "NASDAQ", nameZh: "Arm", nameEn: "Arm Holdings plc" },
+  { symbol: "QCOM", exchange: "NASDAQ", nameZh: "高通", nameEn: "QUALCOMM Incorporated" },
+  { symbol: "SMCI", exchange: "NASDAQ", nameZh: "超微电脑", nameEn: "Super Micro Computer, Inc." },
 ];
 
 type StockRow = {
   symbol: string;
   name: string;
+  nameEn: string;
   price: number;
   changePercent: number;
   open: number;
@@ -37,7 +40,7 @@ type StockRow = {
   marketCap: number | null;
 };
 
-async function fetchOne(s: { symbol: string; exchange: string; nameZh: string }): Promise<StockRow | null> {
+async function fetchOne(s: { symbol: string; exchange: string; nameZh: string; nameEn: string }): Promise<StockRow | null> {
   try {
     const url =
       `https://scanner.tradingview.com/symbol?symbol=${s.exchange}:${s.symbol}` +
@@ -53,6 +56,7 @@ async function fetchOne(s: { symbol: string; exchange: string; nameZh: string })
     return {
       symbol: s.symbol,
       name: s.nameZh,
+      nameEn: s.nameEn,
       price: d.close,
       changePercent: typeof d.change === "number" ? d.change : 0,
       open: d.open ?? d.close,

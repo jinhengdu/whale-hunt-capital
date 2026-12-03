@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useLanguage } from "@/lib/i18n";
+import { useLanguage, type DictKey } from "@/lib/i18n";
 
 // 首页市场概览：黄金、白银、DXY、BTC、ETH、上证 + 近期事件卡片。
 // 数据源：Yahoo（金银/DXY）· Binance（BTC/ETH）· 新浪（上证），页面打开后每 30 秒刷新。
@@ -70,16 +70,16 @@ export function HomeOverview() {
   );
 }
 
-const EVENTS = [
+const EVENTS: { date: string; titleKey: DictKey; descKey: DictKey }[] = [
   {
     date: "2026-12-04",
-    title: "美国非农就业报告（11 月）",
-    desc: "每月第一个周五公布。就业与薪资数据直接影响美联储加息预期与金价。",
+    titleKey: "home.event1.title",
+    descKey: "home.event1.desc",
   },
   {
     date: "2026-12-09",
-    title: "美联储 FOMC 利率决议",
-    desc: "12 月议息会议：公布利率决定、声明与点阵图，随后鲍威尔召开新闻发布会。",
+    titleKey: "home.event2.title",
+    descKey: "home.event2.desc",
   },
 ];
 
@@ -90,8 +90,8 @@ export function HomeEvents() {
       {EVENTS.map((e) => (
         <div key={e.date} className="card">
           <div className="eyebrow">{e.date}</div>
-          <h3>{e.title}</h3>
-          <p>{e.desc}</p>
+          <h3>{t(e.titleKey)}</h3>
+          <p>{t(e.descKey)}</p>
           <p style={{ marginTop: 10 }}>
             <a href="/calendar" style={{ color: "#d6b46a", fontSize: 13 }}>{t("home.viewCalendarLink")}</a>
           </p>

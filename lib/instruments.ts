@@ -14,6 +14,8 @@ export type Instrument = {
   symbol: string;
   /** 默认展示名（中文）；详情页会用行情接口返回的真名覆盖 */
   name: string;
+  /** 英文展示名（仅全球品种；详情页/市场卡片在英文模式下用它） */
+  nameEn?: string;
   /** Yahoo chart 代码（非 crypto） */
   yahoo?: string;
   /** Binance 交易对（仅 crypto） */
@@ -22,13 +24,13 @@ export type Instrument = {
   currency: "$" | "¥";
 };
 
-const GLOBAL: Record<string, { yahoo: string; name: string }> = {
-  gold: { yahoo: "GC=F", name: "黄金" },
-  silver: { yahoo: "SI=F", name: "白银" },
-  dxy: { yahoo: "DX-Y.NYB", name: "美元指数" },
-  sp500: { yahoo: "^GSPC", name: "标普 500" },
-  nasdaq: { yahoo: "^IXIC", name: "纳斯达克" },
-  dow: { yahoo: "^DJI", name: "道琼斯" },
+const GLOBAL: Record<string, { yahoo: string; name: string; nameEn: string }> = {
+  gold: { yahoo: "GC=F", name: "黄金", nameEn: "Gold" },
+  silver: { yahoo: "SI=F", name: "白银", nameEn: "Silver" },
+  dxy: { yahoo: "DX-Y.NYB", name: "美元指数", nameEn: "U.S. Dollar Index" },
+  sp500: { yahoo: "^GSPC", name: "标普 500", nameEn: "S&P 500" },
+  nasdaq: { yahoo: "^IXIC", name: "纳斯达克", nameEn: "Nasdaq" },
+  dow: { yahoo: "^DJI", name: "道琼斯", nameEn: "Dow Jones" },
 };
 
 export function resolveInstrument(raw: string): Instrument | null {
@@ -42,6 +44,7 @@ export function resolveInstrument(raw: string): Instrument | null {
       kind: "global",
       symbol: lower.toUpperCase(),
       name: g.name,
+      nameEn: g.nameEn,
       yahoo: g.yahoo,
       currency: "$",
     };

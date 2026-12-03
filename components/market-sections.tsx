@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useLanguage } from "@/lib/i18n";
+import { useLanguage, type DictKey } from "@/lib/i18n";
+import { resolveInstrument } from "@/lib/instruments";
 
 // 市场板块共享组件：锚点卡片、美债、crypto 全市场、美股科技股、A 股、自选。
 // 数据源与刷新频率见各组件注释；所有「快速轮询」类数据都如实标注延迟。
@@ -219,19 +220,25 @@ export function OverviewCards() {
   return (
     <div>
       <div className="grid grid-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))" }}>
-        {items.map((x) => (
-          <Link key={x.symbol} href={`/markets/${x.id}`} style={{ textDecoration: "none", color: "inherit" }}>
-            <div className="card" style={{ cursor: "pointer", height: "100%" }}>
-              <div className="metric-label">{x.name}</div>
-              <div className="metric-value" style={{ fontSize: 20 }}>
-                {x.symbol === "DXY" ? fmt(x.price) : fmt(x.price)}
+        {items.map((x) => {
+          // /api/overview 返回的名字是中文（黄金/白银/美元指数…）；英文模式用
+          // instruments.ts 里的英文名（Gold / Silver / U.S. Dollar Index…）。
+          const inst = resolveInstrument(x.id);
+          const label = inst?.nameEn && locale === "en" ? inst.nameEn : x.name;
+          return (
+            <Link key={x.symbol} href={`/markets/${x.id}`} style={{ textDecoration: "none", color: "inherit" }}>
+              <div className="card" style={{ cursor: "pointer", height: "100%" }}>
+                <div className="metric-label">{label}</div>
+                <div className="metric-value" style={{ fontSize: 20 }}>
+                  {x.symbol === "DXY" ? fmt(x.price) : fmt(x.price)}
+                </div>
+                <div className="market-change">
+                  <Change v={x.changePercent} /> {x.change !== null ? `(${x.change >= 0 ? "+" : ""}${fmt(x.change)})` : ""}
+                </div>
               </div>
-              <div className="market-change">
-                <Change v={x.changePercent} /> {x.change !== null ? `(${x.change >= 0 ? "+" : ""}${fmt(x.change)})` : ""}
-              </div>
-            </div>
-          </Link>
-        ))}
+            </Link>
+          );
+        })}
         <div className="card">
           <div className="metric-label">{t("ms.ratio")}</div>
           <div className="metric-value" style={{ fontSize: 20 }}>{ratio ? fmt(ratio) : "—"}</div>
@@ -277,8 +284,23 @@ function Sparkline({ history }: { history: { date: string; value: number }[] }) 
   );
 }
 
+// FRED 系列名按 id 查词典（API 只返回中文名）；单位也随语言切换
+//（中文模式：指数/十亿美元/千人；英文模式：Index/USD bn/thousands）。
+const FRED_NAME_KEYS: Record<string, DictKey> = {
+  DGS2: "ms.fred.DGS2",
+  DGS10: "ms.fred.DGS10",
+  DGS30: "ms.fred.DGS30",
+  CPIAUCSL: "ms.fred.CPIAUCSL",
+  CPILFESL: "ms.fred.CPILFESL",
+  PCEPI: "ms.fred.PCEPI",
+  PCEPILFE: "ms.fred.PCEPILFE",
+  GDP: "ms.fred.GDP",
+  UNRATE: "ms.fred.UNRATE",
+  PAYEMS: "ms.fred.PAYEMS",
+};
+
 export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const tRef = useRef(t);
   tRef.current = t;
   const [series, setSeries] = useState<FredSeries[]>([]);
@@ -319,21 +341,35 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
   return (
     <div>
       <div className="grid grid-3">
-        {series.map((s) => (
-          <div key={s.id} className="card">
-            <div className="metric-label">
-              {s.name} · {s.id}
+        {series.map((s) => {
+          const nameKey = FRED_NAME_KEYS[s.id];
+          const label = nameKey ? t(nameKey) : s.name;
+          const unit =
+            locale === "en"
+              ? s.unit === "指数"
+                ? t("ms.fredUnit.index")
+                : s.unit === "十亿美元"
+                  ? t("ms.fredUnit.billionUsd")
+                  : s.unit === "千人"
+                    ? t("ms.fredUnit.thousand")
+                    : s.unit
+              : s.unit;
+          return (
+            <div key={s.id} className="card">
+              <div className="metric-label">
+                {label} · {s.id}
+              </div>
+              <div className="metric-value" style={{ fontSize: 22 }}>
+                {s.value !== null ? fmt(s.value) : "—"}
+                <span style={{ fontSize: 13, color: "#8a97a3" }}> {unit}</span>
+              </div>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {t("ms.obsDate")} {s.date ?? "—"}
+              </div>
+              <Sparkline history={s.history.slice(-60)} />
             </div>
-            <div className="metric-value" style={{ fontSize: 22 }}>
-              {s.value !== null ? fmt(s.value) : "—"}
-              <span style={{ fontSize: 13, color: "#8a97a3" }}> {s.unit}</span>
-            </div>
-            <div className="muted" style={{ fontSize: 12 }}>
-              {t("ms.obsDate")} {s.date ?? "—"}
-            </div>
-            <Sparkline history={s.history.slice(-60)} />
-          </div>
-        ))}
+          );
+        })}
       </div>
       <p className="muted" style={{ fontSize: 11, marginTop: 10 }}>
         {t("ms.fredNote")}
@@ -471,6 +507,7 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
 type UsRow = {
   symbol: string;
   name: string;
+  nameEn?: string;
   price: number | null;
   changePercent: number | null;
   open: number | null;
@@ -481,7 +518,7 @@ type UsRow = {
 };
 
 export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const tRef = useRef(t);
   tRef.current = t;
   const [rows, setRows] = useState<UsRow[]>([]);
@@ -512,7 +549,12 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
   const filtered = useMemo(() => {
     const needle = q.trim().toUpperCase();
     const list = needle
-      ? rows.filter((x) => x.symbol.includes(needle) || x.name.includes(q.trim()))
+      ? rows.filter(
+          (x) =>
+            x.symbol.includes(needle) ||
+            x.name.includes(q.trim()) ||
+            (x.nameEn ?? "").toUpperCase().includes(needle),
+        )
       : rows;
     return [...list].sort((a, b) => {
       if (sortKey === "changePercent") return (b.changePercent ?? -999) - (a.changePercent ?? -999);
@@ -572,7 +614,8 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
                     {x.symbol}
                   </Link>
                 </td>
-                <td>{x.name}</td>
+                {/* Name 列：中文模式显示中文名，英文模式显示 Yahoo 的真实英文公司名 */}
+                <td>{locale === "en" ? (x.nameEn ?? x.name) : x.name}</td>
                 <td>${fmt(x.price)}</td>
                 <td><Change v={x.changePercent} /></td>
                 <td>${fmt(x.open)}</td>
@@ -758,7 +801,7 @@ type PricedWatch = { symbol: string; market: string; name: string; price: string
 type OverviewRow = { id: string; name: string; price: number; changePercent: number };
 
 export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const [priced, setPriced] = useState<PricedWatch[]>([]);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
@@ -794,17 +837,21 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
             out.push({
               symbol: item.symbol,
               market: "usstocks",
-              name: row?.name ?? item.symbol,
+              // 英文模式显示 Yahoo 的真实英文公司名，中文模式显示中文名
+              name: locale === "en" ? (row?.nameEn ?? row?.name ?? item.symbol) : (row?.name ?? item.symbol),
               price: row?.price !== null && row?.price !== undefined ? `$${fmt(row.price)}` : "—",
               change: row?.changePercent ?? null,
               slug: item.symbol,
             });
           } else if (item.market === "global") {
             const row = (o?.items ?? []).find((x: OverviewRow) => x.id.toUpperCase() === item.symbol);
+            // /api/overview 返回的名字是中文；英文模式用 instruments.ts 里的英文名
+            const inst = resolveInstrument(item.symbol);
+            const gname = inst?.nameEn && locale === "en" ? inst.nameEn : (row?.name ?? item.symbol);
             out.push({
               symbol: item.symbol,
               market: "global",
-              name: row?.name ?? item.symbol,
+              name: gname,
               price: row ? fmt(row.price) : "—",
               change: row?.changePercent ?? null,
               slug: item.symbol.toLowerCase(),
@@ -832,7 +879,7 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
       cancelled = true;
       clearInterval(t);
     };
-  }, [watch.me, watch.items]);
+  }, [watch.me, watch.items, locale]);
   if (!watch.loaded) return <p className="loading">{t("ms.watchLoading")}</p>;
   if (!watch.me) {
     return (

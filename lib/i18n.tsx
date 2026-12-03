@@ -65,6 +65,10 @@ const zh = {
   "home.sse": "上证指数",
   "home.overviewNote": "盘中报价 · Yahoo / Binance / 新浪公开报价 · 每 30 秒刷新 · 快速轮询，可能延迟数秒至数分钟",
   "home.viewCalendarLink": "查看经济日历 →",
+  "home.event1.title": "美国非农就业报告（11 月）",
+  "home.event1.desc": "每月第一个周五公布。就业与薪资数据直接影响美联储加息预期与金价。",
+  "home.event2.title": "美联储 FOMC 利率决议",
+  "home.event2.desc": "12 月议息会议：公布利率决定、声明与点阵图，随后鲍威尔召开新闻发布会。",
 
   // ---- 行情 ticker / K 线 ----
   "ticker.live": "实时 · WEBSOCKET",
@@ -191,6 +195,19 @@ const zh = {
   "tag.fredDaily": "FRED · 日频",
   "tag.binance90d": "BINANCE · 90 天日线",
   "tag.sina20s": "新浪 · 20S",
+  "ms.fred.DGS2": "美债 2 年收益率",
+  "ms.fred.DGS10": "美债 10 年收益率",
+  "ms.fred.DGS30": "美债 30 年收益率",
+  "ms.fred.CPIAUCSL": "CPI（全部城镇消费者）",
+  "ms.fred.CPILFESL": "核心 CPI",
+  "ms.fred.PCEPI": "PCE 物价指数",
+  "ms.fred.PCEPILFE": "核心 PCE 物价指数",
+  "ms.fred.GDP": "GDP（名义）",
+  "ms.fred.UNRATE": "失业率",
+  "ms.fred.PAYEMS": "非农就业人数",
+  "ms.fredUnit.index": "指数",
+  "ms.fredUnit.billionUsd": "十亿美元",
+  "ms.fredUnit.thousand": "千人",
 
   // ---- 量化研究 ----
   "quant.title": "量化研究",
@@ -594,6 +611,10 @@ const en: Record<DictKey, string> = {
   "home.sse": "Shanghai Composite",
   "home.overviewNote": "Intraday quotes · Yahoo / Binance / Sina public quotes · Refreshes every 30s · Fast polling, may lag seconds to minutes",
   "home.viewCalendarLink": "View economic calendar →",
+  "home.event1.title": "US Nonfarm Payrolls (November)",
+  "home.event1.desc": "Released on the first Friday of each month. Jobs and wage data directly move Fed rate-hike expectations and gold prices.",
+  "home.event2.title": "FOMC Rate Decision",
+  "home.event2.desc": "December meeting: the rate decision, statement and dot plot, followed by Chair Powell's press conference.",
 
   // ---- Ticker / K-line chart ----
   "ticker.live": "LIVE · WEBSOCKET",
@@ -720,6 +741,19 @@ const en: Record<DictKey, string> = {
   "tag.fredDaily": "FRED · DAILY",
   "tag.binance90d": "BINANCE · 90-DAY DAILY",
   "tag.sina20s": "SINA · 20S",
+  "ms.fred.DGS2": "US 2Y Treasury Yield",
+  "ms.fred.DGS10": "US 10Y Treasury Yield",
+  "ms.fred.DGS30": "US 30Y Treasury Yield",
+  "ms.fred.CPIAUCSL": "CPI (All Urban Consumers)",
+  "ms.fred.CPILFESL": "Core CPI",
+  "ms.fred.PCEPI": "PCE Price Index",
+  "ms.fred.PCEPILFE": "Core PCE Price Index",
+  "ms.fred.GDP": "GDP (Nominal)",
+  "ms.fred.UNRATE": "Unemployment Rate",
+  "ms.fred.PAYEMS": "Nonfarm Payrolls",
+  "ms.fredUnit.index": "Index",
+  "ms.fredUnit.billionUsd": "USD bn",
+  "ms.fredUnit.thousand": "thousands",
 
   // ---- Quant Lab ----
   "quant.title": "Quant Lab",
@@ -1079,26 +1113,34 @@ const Ctx = createContext<LangCtx>({
 
 const STORAGE_KEY = "whc-locale";
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>("zh");
-  // 首次渲染固定中文，避免服务端渲染与客户端水合不一致；
-  // 挂载后再读 localStorage / 浏览器语言。
-  useEffect(() => {
+// 首次渲染前确定语言：layout <head> 里的启动脚本在解析 HTML 时就把
+// localStorage 的选择写到了 <html data-locale> 上；这里懒初始化直接读它，
+// 首屏渲染就是正确语言，不再先中文、挂载后再切英文（那会造成整页闪烁）。
+// 服务端渲染时没有 document，返回默认中文；客户端水合时读到 data-locale。
+function readInitialLocale(): Locale {
+  if (typeof document !== "undefined") {
+    const d = document.documentElement.getAttribute("data-locale");
+    if (d === "zh" || d === "en") return d;
+  }
+  if (typeof window !== "undefined") {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === "zh" || saved === "en") {
-        setLocaleState(saved);
-        return;
-      }
+      if (saved === "zh" || saved === "en") return saved;
     } catch {
       // localStorage 不可用时忽略
     }
     if (typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("en")) {
-      setLocaleState("en");
+      return "en";
     }
-  }, []);
+  }
+  return "zh";
+}
+
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [locale, setLocaleState] = useState<Locale>(readInitialLocale);
   useEffect(() => {
     document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+    document.documentElement.setAttribute("data-locale", locale);
   }, [locale]);
   const setLocale = (l: Locale) => {
     setLocaleState(l);
