@@ -63,7 +63,7 @@ const zh = {
   "home.silver": "白银",
   "home.dxy": "美元指数",
   "home.sse": "上证指数",
-  "home.overviewNote": "盘中报价 · Yahoo / Binance / 新浪公开报价 · 每 60 秒刷新 · 快速轮询，可能延迟数秒至数分钟",
+  "home.overviewNote": "Yahoo / Binance / 新浪公开报价 · 每 60 秒刷新 · 金/银/美元指数约 10 分钟延迟",
   "home.viewCalendarLink": "查看经济日历 →",
   "home.event1.title": "美国非农就业报告（11 月）",
   "home.event1.desc": "每月第一个周五公布。就业与薪资数据直接影响美联储加息预期与金价。",
@@ -112,7 +112,7 @@ const zh = {
   "markets.cryptoAll": "Crypto 全市场",
   "markets.ashares": "A 股",
   "markets.usTech": "美股科技股",
-  "markets.cryptoNote": "当前为 Binance WebSocket 推送的逐笔实时行情（每秒更新）。WebSocket 不可用时自动回落到 2 秒轮询；此外每 5 分钟自动拉取一次最新快照对账，保证数据不陈旧。",
+  "markets.cryptoNote": "当前为 Binance WebSocket 推送的逐笔实时行情（每秒更新）。WebSocket 不可用时自动回落到 15 秒轮询；此外每 5 分钟自动拉取一次最新快照对账，保证数据不陈旧。",
 
   // ---- 品种详情页 ----
   "detail.back": "返回市场",
@@ -150,7 +150,7 @@ const zh = {
   "ms.starRemove": "取消自选",
   "ms.ratio": "金银比（金价 ÷ 银价）",
   "ms.ratioDesc": "黄金相对白银的倍数",
-  "ms.overviewNote": "盘中报价 · Yahoo Finance 公开报价 · 每 60 秒刷新 · 快速轮询，可能延迟数秒至数分钟",
+  "ms.overviewNote": "Yahoo Finance 公开报价 · 每 60 秒刷新 · 金/银/美元指数为约 10 分钟延迟的快照，非逐笔实时",
   "ms.updatedAt": "更新于",
   "ms.overviewError": "盘中报价暂不可用",
   "ms.fredPending": "美债收益率与宏观数据「待配置」——尚未配置 FRED_API_KEY（免费注册即可获得）。配置后此处自动显示最新观测值。FRED 多频率 · 按观测日期与频率展示。",
@@ -671,7 +671,7 @@ const en: Record<DictKey, string> = {
   "home.silver": "Silver",
   "home.dxy": "US Dollar Index",
   "home.sse": "Shanghai Composite",
-  "home.overviewNote": "Intraday quotes · Yahoo / Binance / Sina public quotes · Refreshes every 60s · Fast polling, may lag seconds to minutes",
+  "home.overviewNote": "Yahoo / Binance / Sina public quotes · Refreshes every 60s · Gold/silver/DXY ~10 minutes delayed",
   "home.viewCalendarLink": "View economic calendar →",
   "home.event1.title": "US Nonfarm Payrolls (November)",
   "home.event1.desc": "Released on the first Friday of each month. Jobs and wage data directly move Fed rate-hike expectations and gold prices.",
@@ -720,7 +720,7 @@ const en: Record<DictKey, string> = {
   "markets.cryptoAll": "Crypto Market",
   "markets.ashares": "A-Shares",
   "markets.usTech": "US Tech Stocks",
-  "markets.cryptoNote": "Tick-level live quotes via Binance WebSocket (updated every second). Falls back to 2-second polling if WebSocket is unavailable; a fresh snapshot is also pulled every 5 minutes to reconcile, so data never goes stale.",
+  "markets.cryptoNote": "Tick-level live quotes via Binance WebSocket (updated every second). Falls back to 15-second polling if WebSocket is unavailable; a fresh snapshot is also pulled every 5 minutes to reconcile, so data never goes stale.",
 
   // ---- Instrument detail page ----
   "detail.back": "Back to Markets",
@@ -758,7 +758,7 @@ const en: Record<DictKey, string> = {
   "ms.starRemove": "Remove from watchlist",
   "ms.ratio": "Gold/Silver Ratio (gold ÷ silver)",
   "ms.ratioDesc": "Gold price as a multiple of silver",
-  "ms.overviewNote": "Intraday quotes · Yahoo Finance public quotes · Refreshes every 60s · Fast polling, may lag seconds to minutes",
+  "ms.overviewNote": "Yahoo Finance public quotes · Refreshes every 60s · Gold/silver/DXY are ~10-minute-delayed snapshots, not tick-level live quotes",
   "ms.updatedAt": "Updated at",
   "ms.overviewError": "Intraday quotes temporarily unavailable",
   "ms.fredPending": "Treasury yields & macro data “Not configured” — FRED_API_KEY is not set yet (free to register). Latest observations will appear here once configured. FRED multi-frequency · shown by observation date and frequency.",

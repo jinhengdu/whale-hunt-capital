@@ -21,7 +21,7 @@ import {
 import { useLanguage, type DictKey } from "@/lib/i18n";
 
 // 市场行情：与数据终端对齐的完整市场板块。
-// BTC/ETH 逐秒实时行情由 MarketTicker（Binance WebSocket + 2 秒轮询后备 + 5 分钟快照对账）负责；
+// BTC/ETH 逐秒实时行情由 MarketTicker（Binance WebSocket + 15 秒轮询后备 + 5 分钟快照对账）负责；
 // 其余板块均为服务端快速轮询（15–30 秒），如实标注延迟。
 const CATS: { id: string; key: DictKey }[] = [
   { id: "all", key: "markets.catAll" },
