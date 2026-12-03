@@ -99,6 +99,17 @@ export default function InstrumentDetail() {
   const roRef = useRef<ResizeObserver | null>(null);
   const dataRef = useRef<History | null>(null);
   dataRef.current = data;
+  // 回调 ref 只在 paintChart 变化时重建，闭包里的 locale 会过期；
+  // 用 ref 存当前语言，创建图表时取最新的。
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+
+  // 语言切换时更新已创建图表的本地化，X 轴日期标签跟着变。
+  useEffect(() => {
+    chartRef.current?.applyOptions({
+      localization: { locale: locale === "en" ? "en-US" : "zh-CN" },
+    });
+  }, [locale]);
 
   // 把日线画到图表上（K 线 + MA20/MA50）。
   const paintChart = useCallback((d: History) => {
@@ -149,6 +160,9 @@ export default function InstrumentDetail() {
       grid: { vertLines: { color: "#1b2731" }, horzLines: { color: "#1b2731" } },
       rightPriceScale: { borderColor: "#2a3742" },
       timeScale: { borderColor: "#2a3742", timeVisible: false },
+      // 图表默认用 navigator.language 做本地化，浏览器是中文时英文模式下 X 轴
+      // 日期标签仍是中文；改成跟界面语言走：中文 zh-CN，英文 en-US。
+      localization: { locale: localeRef.current === "en" ? "en-US" : "zh-CN" },
     });
     const candle = chart.addSeries(CandlestickSeries, {
       upColor: "#2fbf71",
