@@ -227,17 +227,21 @@ function GoldSilverTool() {
 }
 
 // 6. 回撤分析器：输入一串净值，算最大回撤与恢复
+// 净值 0 是合法输入（跌到 0 即亏光，100% 回撤）；负数与非数字无效，
+// 明确列出并忽略，不再静默丢弃。
 function DrawdownTool() {
   const { t } = useLanguage();
   const [text, setText] = useState("100, 105, 102, 110, 98, 95, 108, 115, 104, 120");
-  const res = useMemo(() => {
-    const vals = text
-      .split(/[,，\s]+/)
-      .map((x) => Number(x))
-      .filter((x) => Number.isFinite(x) && x > 0);
-    if (vals.length < 2) return null;
-    let peak = vals[0];
-    let peakIdx = 0;
+  const parsed = useMemo(() => {
+    const tokens = text.split(/[,，\s]+/).filter((s) => s.length > 0);
+    const vals: number[] = [];
+    const invalid: string[] = [];
+    tokens.forEach((tok, i) => {
+      const v = Number(tok);
+      if (!Number.isFinite(v) || v < 0) invalid.push(`#${i + 1} “${tok}”`);
+      else vals.push(v);
+    });
+    if (vals.length < 2) return { invalid, res: null };
     let maxDD = 0;
     let ddStart = 0;
     let ddEnd = 0;
@@ -248,20 +252,19 @@ function DrawdownTool() {
         curPeak = vals[i];
         curPeakIdx = i;
       }
-      const dd = (curPeak - vals[i]) / curPeak;
+      // 峰值为 0 时无法定义相对跌幅（从 0 起涨不算回撤），记为 0
+      const dd = curPeak > 0 ? (curPeak - vals[i]) / curPeak : 0;
       if (dd > maxDD) {
         maxDD = dd;
         ddStart = curPeakIdx;
         ddEnd = i;
       }
     }
-    peak = vals[0];
-    peakIdx = 0;
-    void peak;
-    void peakIdx;
-    const total = (vals[vals.length - 1] / vals[0] - 1) * 100;
-    return { maxDD: maxDD * 100, ddStart: ddStart + 1, ddEnd: ddEnd + 1, total, count: vals.length };
+    // 首个净值为 0 时区间总收益无定义（除以 0），显示为 —
+    const total = vals[0] > 0 ? (vals[vals.length - 1] / vals[0] - 1) * 100 : null;
+    return { invalid, res: { maxDD: maxDD * 100, ddStart: ddStart + 1, ddEnd: ddEnd + 1, total, count: vals.length } };
   }, [text]);
+  const { invalid, res } = parsed;
   return (
     <ToolCard
       tag="DRAWDOWN"
@@ -270,10 +273,13 @@ function DrawdownTool() {
     >
       <label className="label">{t("quant.tool6.series")}</label>
       <input className="input" value={text} onChange={(e) => setText(e.target.value)} />
+      {invalid.length > 0 ? (
+        <p className="muted">{t("quant.tool6.invalid", { list: invalid.join("、") })}</p>
+      ) : null}
       {res ? (
         <div className="grid grid-2">
           <div><div className="label">{t("quant.tool6.maxDD")}</div><div className="result">{res.maxDD.toFixed(2)}%</div></div>
-          <div><div className="label">{t("quant.tool6.total")}</div><div className="result">{res.total.toFixed(2)}%</div></div>
+          <div><div className="label">{t("quant.tool6.total")}</div><div className="result">{res.total !== null ? `${res.total.toFixed(2)}%` : "—"}</div></div>
         </div>
       ) : (
         <p className="loading">{t("quant.tool6.need")}</p>
