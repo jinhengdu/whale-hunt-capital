@@ -748,7 +748,8 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
 }
 
 // ---------- 5. A 股 ----------
-// 数据源：新浪财经公开行情。页面打开后每 60 秒刷新；快速轮询，可能延迟数秒至数分钟。
+// 数据源：雅虎（主）· 腾讯（备用）· 新浪（最后备用），断了自动切换。
+// 雅虎约 15 分钟延迟，不提供成交额（显示 —）；页面打开后每 60 秒刷新。
 // 涨幅榜 / 跌幅榜 / 成交额榜基于蓝筹样本池，非全市场排名。
 
 type AshareRow = {
@@ -761,7 +762,7 @@ type AshareRow = {
   high: number;
   low: number;
   volume: number;
-  amount: number;
+  amount: number | null;
   marketTime?: string | null;
   status?: MarketStatus;
 };
@@ -901,7 +902,7 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
                 <td>¥{fmt(x.high)}</td>
                 <td>¥{fmt(x.low)}</td>
                 <td>{fmt(x.volume, 0)}</td>
-                <td>¥{fmt(x.amount, 0)}</td>
+                <td>{x.amount !== null && x.amount !== undefined ? `¥${fmt(x.amount, 0)}` : "—"}</td>
               </tr>
             ))}
           </tbody>

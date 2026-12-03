@@ -6,7 +6,7 @@ import { fmtMarketTime, StatusTag } from "@/components/market-status";
 import type { MarketStatus } from "@/lib/market/normalize";
 
 // 首页市场概览：黄金、白银、DXY、BTC、ETH、上证 + 近期事件卡片。
-// 数据源：Yahoo（金银/DXY）· Binance（BTC/ETH）· 新浪（上证），页面打开后每 60 秒刷新。
+// 数据源：Yahoo（金银/DXY）· Binance（BTC/ETH）· 雅虎（上证，A 股主源），页面打开后每 60 秒刷新。
 // 每张卡显示数据状态（实时/延迟/过期/异常）与行情时间，过期数据醒目标记，不冒充实时。
 type Quote = {
   price?: number | string | null;
