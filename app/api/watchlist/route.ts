@@ -52,7 +52,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: `自选最多 ${WATCHLIST_MAX} 个` }, { status: 400 });
     }
     const { error } = await db.from("watchlist").insert({ member_id: user.id, symbol, market });
-    if (error) throw error;
+    if (error) {
+      // 幂等：并发下两次同时查到不存在、都插入，后一次撞唯一约束（23505）
+      // 即视为已存在，不要报错。唯一约束由迁移 0015 保证。
+      if ((error as { code?: string }).code === "23505") {
+        return NextResponse.json({ ok: true, exists: true });
+      }
+      throw error;
+    }
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "加入自选失败" }, { status: 502 });

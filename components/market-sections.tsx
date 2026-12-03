@@ -35,6 +35,8 @@ export function useWatchlist() {
   const [items, setItems] = useState<WatchItem[]>([]);
   const [notice, setNotice] = useState("");
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 正在请求中的自选切换（按 market:symbol），防快速连点重复提交。
+  const pendingRef = useRef<Set<string>>(new Set());
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -73,23 +75,35 @@ export function useWatchlist() {
         showNotice(tRef.current("ms.watchLogin"));
         return "login";
       }
-      const starred = has(symbol, market);
-      const r = await fetch("/api/watchlist", {
-        method: starred ? "DELETE" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ symbol, market }),
-      });
-      if (r.ok) {
-        setNotice("");
-        setItems((prev) =>
-          starred
-            ? prev.filter((x) => !(x.symbol === symbol && x.market === market))
-            : [...prev, { symbol, market }],
-        );
-        return "ok";
+      // 防重复提交：同一标的正在请求时忽略重复点击。否则快速连点两次都会按
+      // “未收藏”发 POST，第二次的 {ok:true, exists:true} 也会被当成新收藏，
+      // 乐观更新追加出第二行，同一标的在自选里出现两次。
+      const key = `${market}:${symbol}`;
+      if (pendingRef.current.has(key)) return "pending";
+      pendingRef.current.add(key);
+      try {
+        const starred = has(symbol, market);
+        const r = await fetch("/api/watchlist", {
+          method: starred ? "DELETE" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ symbol, market }),
+        });
+        if (r.ok) {
+          setNotice("");
+          setItems((prev) =>
+            starred
+              ? prev.filter((x) => !(x.symbol === symbol && x.market === market))
+              : prev.some((x) => x.symbol === symbol && x.market === market)
+                ? prev
+                : [...prev, { symbol, market }],
+          );
+          return "ok";
+        }
+        showNotice(tRef.current("ms.watchFail"));
+        return "error";
+      } finally {
+        pendingRef.current.delete(key);
       }
-      showNotice(tRef.current("ms.watchFail"));
-      return "error";
     },
     [me, has, showNotice],
   );
@@ -892,6 +906,16 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
   if (watch.items.length === 0) {
     return <p className="muted" style={{ fontSize: 13 }}>{t("ms.watchEmpty")}</p>;
   }
+  // 渲染兜底：同一 (market, symbol) 只显示一行。即使 items 里因旧数据或竞态
+  // 混入重复，表格也不会出现同一标的两行（两行共用 React key 还会让其中一
+  // 行残留上一次拉取的价格，看起来价格/涨跌还不一样）。
+  const seen = new Set<string>();
+  const rows = priced.filter((x) => {
+    const k = `${x.market}-${x.symbol}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
   return (
     <div>
       {loading && priced.length === 0 ? <p className="loading">{t("ms.watchLoadingQuotes")}</p> : null}
@@ -907,7 +931,7 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
             </tr>
           </thead>
           <tbody>
-            {priced.map((x) => (
+            {rows.map((x) => (
               <tr key={`${x.market}-${x.symbol}`}>
                 <td>
                   <Link href={`/markets/${x.slug}`} style={{ color: "inherit", textDecoration: "none" }}>
