@@ -58,22 +58,29 @@ function ProbabilityTool() {
   const [k, setK] = useState("6");
   const [p, setP] = useState("50");
   const res = useMemo(() => {
-    const nn = Math.max(0, Math.min(100, Math.floor(Number(n) || 0)));
-    const kk = Math.max(0, Math.min(nn, Math.floor(Number(k) || 0)));
+    const rawN = Math.floor(Number(n) || 0);
+    // 直接按输入的 n 计算，不再静默钳制到 100；对数空间逐项递推，大 n 时组合数也不会溢出。
+    // 仅设 10000 的防呆上限（避免极端输入卡死页面），触发时在下方明确提示实际使用的 n。
+    const nn = Math.max(0, Math.min(10000, rawN));
+    const kk = Math.max(0, Math.floor(Number(k) || 0));
     const pp = Math.max(0, Math.min(100, Number(p) || 0)) / 100;
-    const comb = (a: number, b: number) => {
-      let r = 1;
-      for (let i = 0; i < b; i++) r = (r * (a - i)) / (i + 1);
-      return r;
-    };
+    const logP = pp > 0 ? Math.log(pp) : -Infinity;
+    const logQ = pp < 1 ? Math.log(1 - pp) : -Infinity;
     let atLeast = 0;
     let exactly = 0;
-    for (let i = 0; i <= nn; i++) {
-      const term = comb(nn, i) * Math.pow(pp, i) * Math.pow(1 - pp, nn - i);
-      if (i >= kk) atLeast += term;
-      if (i === kk) exactly = term;
+    if (kk <= nn) {
+      let logC = 0; // log C(nn, 0)
+      for (let i = 0; i <= nn; i++) {
+        if (i > 0) logC += Math.log(nn - i + 1) - Math.log(i);
+        let logTerm = logC;
+        if (i > 0) logTerm += logP === -Infinity ? -Infinity : i * logP;
+        if (nn - i > 0) logTerm += logQ === -Infinity ? -Infinity : (nn - i) * logQ;
+        const term = Math.exp(logTerm);
+        if (i >= kk) atLeast += term;
+        if (i === kk) exactly = term;
+      }
     }
-    return { atLeast: atLeast * 100, exactly: exactly * 100, ev: nn * pp };
+    return { atLeast: atLeast * 100, exactly: exactly * 100, ev: nn * pp, clamped: rawN > 10000, usedN: nn };
   }, [n, k, p]);
   return (
     <ToolCard
@@ -89,6 +96,7 @@ function ProbabilityTool() {
         <div><div className="label">{t("quant.tool2.exactly")}</div><div className="result">{res.exactly.toFixed(1)}%</div></div>
       </div>
       <p className="muted">{t("quant.tool2.ev", { n: res.ev.toFixed(1) })}</p>
+      {res.clamped && <p className="muted">{t("quant.tool2.clamped", { n: res.usedN })}</p>}
     </ToolCard>
   );
 }
