@@ -1,20 +1,33 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLanguage, type DictKey } from "@/lib/i18n";
 
 // 市场新闻：新浪财经滚动新闻 + 东方财富快讯，合并去重、时间倒序。
 // 约每 3 分钟刷新；源不可达时显示诚实空态。
-const CATS = ["全部", "A股", "全球股市", "宏观政策", "贵金属", "加密", "市场综合"] as const;
+const CATS: { id: string; key: DictKey }[] = [
+  { id: "全部", key: "news.catAll" },
+  { id: "A股", key: "news.catA" },
+  { id: "全球股市", key: "news.catGlobal" },
+  { id: "宏观政策", key: "news.catMacro" },
+  { id: "贵金属", key: "news.catMetals" },
+  { id: "加密", key: "news.catCrypto" },
+  { id: "市场综合", key: "news.catGeneral" },
+];
 
 type Item = { title: string; url: string; time: string; source: string; category: string };
 
 export default function NewsPage() {
+  const { t, locale } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [items, setItems] = useState<Item[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [asOf, setAsOf] = useState("");
   const [error, setError] = useState("");
-  const [cat, setCat] = useState<(typeof CATS)[number]>("全部");
+  const [cat, setCat] = useState("全部");
   const [q, setQ] = useState("");
+  const timeLocale = locale === "zh" ? "zh-CN" : "en-US";
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -28,14 +41,14 @@ export default function NewsPage() {
         setAsOf(d?.asOf ?? "");
         setError("");
       } catch {
-        if (!cancelled) setError("新闻源暂不可达，请稍后刷新重试");
+        if (!cancelled) setError(tRef.current("news.error"));
       }
     }
     load();
-    const t = setInterval(load, 3 * 60 * 1000);
+    const timer = setInterval(load, 3 * 60 * 1000);
     return () => {
       cancelled = true;
-      clearInterval(t);
+      clearInterval(timer);
     };
   }, []);
   const filtered = useMemo(() => {
@@ -50,29 +63,29 @@ export default function NewsPage() {
     <div className="container">
       <div className="page-head">
         <div className="eyebrow">WHC MARKET NEWS</div>
-        <h1>市场新闻</h1>
+        <h1>{t("news.title")}</h1>
         <p>
-          新浪财经滚动新闻与东方财富快讯合并去重、按时间倒序。约每 3 分钟刷新。
-          {sources.length > 0 ? `当前来源：${sources.join("、")}。` : ""}
-          {asOf ? `更新于 ${new Date(asOf).toLocaleString("zh-CN", { hour12: false })}。` : ""}
+          {t("news.intro")}
+          {sources.length > 0 ? `${t("news.sources")}${sources.join(locale === "zh" ? "、" : ", ")}${locale === "zh" ? "。" : "."}` : ""}
+          {asOf ? `${t("news.updatedAt")} ${new Date(asOf).toLocaleString(timeLocale, { hour12: false })}${locale === "zh" ? "。" : "."}` : ""}
         </p>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
         {CATS.map((c) => (
           <button
-            key={c}
+            key={c.id}
             type="button"
-            className={`auth-tab${cat === c ? " active" : ""}`}
-            onClick={() => setCat(c)}
+            className={`auth-tab${cat === c.id ? " active" : ""}`}
+            onClick={() => setCat(c.id)}
           >
-            {c}
+            {t(c.key)}
           </button>
         ))}
       </div>
       <input
         className="input"
         style={{ maxWidth: 320 }}
-        placeholder="关键词搜索，如 美联储 / 黄金"
+        placeholder={t("news.searchPh")}
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
@@ -86,14 +99,14 @@ export default function NewsPage() {
                 {x.title}
               </a>
               <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-                {new Date(x.time).toLocaleString("zh-CN", { hour12: false })} · {x.source} · {x.category} ·{" "}
+                {new Date(x.time).toLocaleString(timeLocale, { hour12: false })} · {x.source} · {x.category} ·{" "}
                 <a href={x.url} target="_blank" rel="noreferrer" style={{ color: "#d6b46a" }}>
-                  原文链接 →
+                  {t("news.original")}
                 </a>
               </div>
             </div>
           ))}
-          {filtered.length === 0 ? <p className="loading">暂无匹配新闻</p> : null}
+          {filtered.length === 0 ? <p className="loading">{t("news.noMatch")}</p> : null}
         </div>
       )}
     </div>

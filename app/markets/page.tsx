@@ -12,22 +12,24 @@ import {
   WatchlistSection,
   useWatchlist,
 } from "@/components/market-sections";
+import { useLanguage, type DictKey } from "@/lib/i18n";
 
 // 市场行情：与数据终端对齐的完整市场板块。
 // BTC/ETH 逐秒实时行情由 MarketTicker（Binance WebSocket + 2 秒轮询后备 + 5 分钟快照对账）负责；
 // 其余板块均为服务端快速轮询（15–30 秒），如实标注延迟。
-const CATS = [
-  { id: "all", label: "全部" },
-  { id: "overview", label: "贵金属·指数" },
-  { id: "fred", label: "美债" },
-  { id: "crypto", label: "Crypto" },
-  { id: "ashares", label: "A股" },
-  { id: "usstocks", label: "科技股" },
-] as const;
+const CATS: { id: string; key: DictKey }[] = [
+  { id: "all", key: "markets.catAll" },
+  { id: "overview", key: "markets.catOverview" },
+  { id: "fred", key: "markets.catFred" },
+  { id: "crypto", key: "markets.catCrypto" },
+  { id: "ashares", key: "markets.catAshares" },
+  { id: "usstocks", key: "markets.catUs" },
+];
 
 type Cat = (typeof CATS)[number]["id"];
 
 export default function Markets() {
+  const { t } = useLanguage();
   const [cat, setCat] = useState<Cat>("all");
   const watch = useWatchlist();
   const show = (id: Cat) => cat === "all" || cat === id;
@@ -35,11 +37,8 @@ export default function Markets() {
     <div className="container">
       <div className="page-head">
         <div className="eyebrow">WHC MARKET INTELLIGENCE</div>
-        <h1>市场行情</h1>
-        <p>
-          加密资产由 Binance 逐秒推送；贵金属、美元指数、美股指数、美股科技股与 A
-          股为服务端快速轮询；美债与宏观数据来自 FRED 日频官方数据。
-        </p>
+        <h1>{t("markets.title")}</h1>
+        <p>{t("markets.intro")}</p>
       </div>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 24 }}>
@@ -48,9 +47,9 @@ export default function Markets() {
             key={c.id}
             type="button"
             className={`auth-tab${cat === c.id ? " active" : ""}`}
-            onClick={() => setCat(c.id)}
+            onClick={() => setCat(c.id as Cat)}
           >
-            {c.label}
+            {t(c.key)}
           </button>
         ))}
       </div>
@@ -59,7 +58,7 @@ export default function Markets() {
         <div className="section-head">
           <div>
             <div className="eyebrow">MY WATCHLIST</div>
-            <h2>我的自选</h2>
+            <h2>{t("markets.watchlist")}</h2>
           </div>
         </div>
         <WatchlistSection watch={watch} />
@@ -70,7 +69,7 @@ export default function Markets() {
           <div className="section-head">
             <div>
               <div className="eyebrow">METALS & INDICES</div>
-              <h2>贵金属 · 指数</h2>
+              <h2>{t("markets.metals")}</h2>
             </div>
             <span className="tag">YAHOO · 30S</span>
           </div>
@@ -83,9 +82,9 @@ export default function Markets() {
           <div className="section-head">
             <div>
               <div className="eyebrow">US TREASURIES</div>
-              <h2>美债收益率</h2>
+              <h2>{t("markets.treasuries")}</h2>
             </div>
-            <span className="tag">FRED · 日频</span>
+            <span className="tag">{t("tag.fredDaily")}</span>
           </div>
           <FredSection seriesIds={["DGS2", "DGS10", "DGS30"]} />
         </div>
@@ -96,18 +95,15 @@ export default function Markets() {
           <div className="section-head">
             <div>
               <div className="eyebrow">CRYPTO SPOT</div>
-              <h2>加密资产</h2>
+              <h2>{t("markets.crypto")}</h2>
             </div>
             <span className="tag">BINANCE · WEBSOCKET 1S</span>
           </div>
           <MarketTicker />
-          <div className="notice">
-            当前为 Binance WebSocket 推送的逐笔实时行情（每秒更新）。WebSocket
-            不可用时自动回落到 2 秒轮询；此外每 5 分钟自动拉取一次最新快照对账，保证数据不陈旧。
-          </div>
-          <h3 style={{ margin: "26px 0 12px", fontSize: 17 }}>BTC / ETH K 线</h3>
+          <div className="notice">{t("markets.cryptoNote")}</div>
+          <h3 style={{ margin: "26px 0 12px", fontSize: 17 }}>{t("markets.klines")}</h3>
           <BtcChart />
-          <h3 style={{ margin: "30px 0 12px", fontSize: 17 }}>Crypto 全市场</h3>
+          <h3 style={{ margin: "30px 0 12px", fontSize: 17 }}>{t("markets.cryptoAll")}</h3>
           <CryptoTable watch={watch} />
         </div>
       ) : null}
@@ -117,7 +113,7 @@ export default function Markets() {
           <div className="section-head">
             <div>
               <div className="eyebrow">A SHARES</div>
-              <h2>A 股</h2>
+              <h2>{t("markets.ashares")}</h2>
             </div>
             <span className="tag">新浪 · 20S</span>
           </div>
@@ -130,7 +126,7 @@ export default function Markets() {
           <div className="section-head">
             <div>
               <div className="eyebrow">US TECH STOCKS</div>
-              <h2>美股科技股</h2>
+              <h2>{t("markets.usTech")}</h2>
             </div>
             <span className="tag">TRADINGVIEW · 20S</span>
           </div>

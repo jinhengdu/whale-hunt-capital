@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useLanguage } from "@/lib/i18n";
 
 // 量化实验室：6 个纯前端计算工具。示例参数与结果说明均为教学演示，不代表真实策略表现。
 function Num({ label, value, setValue }: { label: string; value: string; setValue: (v: string) => void }) {
@@ -25,6 +26,7 @@ function ToolCard({ tag, title, children, note }: { tag: string; title: string; 
 
 // 1. 仓位与风险计算器（原有，保留）
 function PositionTool() {
+  const { t } = useLanguage();
   const [capital, setCapital] = useState("10000");
   const [risk, setRisk] = useState("1");
   const [entry, setEntry] = useState("100");
@@ -36,14 +38,14 @@ function PositionTool() {
   const riskCash = (c * r) / 100;
   const qty = e > s && s > 0 ? riskCash / (e - s) : 0;
   return (
-    <ToolCard tag="POSITION SIZING" title="仓位与风险计算器" note="未计手续费、滑点、最小下单单位及杠杆约束。">
-      <Num label="账户资金（USDT）" value={capital} setValue={setCapital} />
-      <Num label="单笔风险比例（%）" value={risk} setValue={setRisk} />
-      <Num label="计划入场价格" value={entry} setValue={setEntry} />
-      <Num label="止损价格" value={stop} setValue={setStop} />
+    <ToolCard tag="POSITION SIZING" title={t("quant.tool1.title")} note={t("quant.tool1.note")}>
+      <Num label={t("quant.tool1.capital")} value={capital} setValue={setCapital} />
+      <Num label={t("quant.tool1.risk")} value={risk} setValue={setRisk} />
+      <Num label={t("quant.tool1.entry")} value={entry} setValue={setEntry} />
+      <Num label={t("quant.tool1.stop")} value={stop} setValue={setStop} />
       <div className="grid grid-2">
-        <div><div className="label">计划最大亏损</div><div className="result">{riskCash.toFixed(2)}</div></div>
-        <div><div className="label">理论数量</div><div className="result">{qty.toFixed(5)}</div></div>
+        <div><div className="label">{t("quant.tool1.maxLoss")}</div><div className="result">{riskCash.toFixed(2)}</div></div>
+        <div><div className="label">{t("quant.tool1.qty")}</div><div className="result">{qty.toFixed(5)}</div></div>
       </div>
     </ToolCard>
   );
@@ -51,6 +53,7 @@ function PositionTool() {
 
 // 2. 概率计算器：二项分布——n 次独立试验中至少 k 次成功的概率
 function ProbabilityTool() {
+  const { t } = useLanguage();
   const [n, setN] = useState("10");
   const [k, setK] = useState("6");
   const [p, setP] = useState("50");
@@ -75,23 +78,24 @@ function ProbabilityTool() {
   return (
     <ToolCard
       tag="PROBABILITY"
-      title="概率计算器（二项分布）"
-      note="示例：单次胜率 50% 时，10 次交易中至少赢 6 次的概率。假设每次试验独立且概率不变——真实交易中胜率并不恒定。"
+      title={t("quant.tool2.title")}
+      note={t("quant.tool2.note")}
     >
-      <Num label="试验次数 n（例：10 次交易）" value={n} setValue={setN} />
-      <Num label="至少成功 k 次" value={k} setValue={setK} />
-      <Num label="单次成功概率 p（%）" value={p} setValue={setP} />
+      <Num label={t("quant.tool2.n")} value={n} setValue={setN} />
+      <Num label={t("quant.tool2.k")} value={k} setValue={setK} />
+      <Num label={t("quant.tool2.p")} value={p} setValue={setP} />
       <div className="grid grid-2">
-        <div><div className="label">至少 k 次成功的概率</div><div className="result">{res.atLeast.toFixed(1)}%</div></div>
-        <div><div className="label">恰好 k 次的概率</div><div className="result">{res.exactly.toFixed(1)}%</div></div>
+        <div><div className="label">{t("quant.tool2.atLeast")}</div><div className="result">{res.atLeast.toFixed(1)}%</div></div>
+        <div><div className="label">{t("quant.tool2.exactly")}</div><div className="result">{res.exactly.toFixed(1)}%</div></div>
       </div>
-      <p className="muted">期望成功次数：{res.ev.toFixed(1)} 次</p>
+      <p className="muted">{t("quant.tool2.ev", { n: res.ev.toFixed(1) })}</p>
     </ToolCard>
   );
 }
 
 // 3. 蒙特卡洛模拟器：2000 条路径
 function MonteCarloTool() {
+  const { t } = useLanguage();
   const [start, setStart] = useState("100");
   const [mu, setMu] = useState("8");
   const [sigma, setSigma] = useState("30");
@@ -132,26 +136,27 @@ function MonteCarloTool() {
   return (
     <ToolCard
       tag="MONTE CARLO"
-      title="蒙特卡洛模拟器（2000 条路径）"
-      note="假设价格服从几何布朗运动（对数正态、波动率恒定），仅用于理解分布形态，不代表真实策略表现。每次点击重新模拟，结果会变化。"
+      title={t("quant.tool3.title")}
+      note={t("quant.tool3.note")}
     >
-      <Num label="起始价格" value={start} setValue={setStart} />
-      <Num label="年化预期收益率（%）" value={mu} setValue={setMu} />
-      <Num label="年化波动率（%）" value={sigma} setValue={setSigma} />
-      <Num label="模拟天数（252 = 一年）" value={days} setValue={setDays} />
+      <Num label={t("quant.tool3.start")} value={start} setValue={setStart} />
+      <Num label={t("quant.tool3.mu")} value={mu} setValue={setMu} />
+      <Num label={t("quant.tool3.sigma")} value={sigma} setValue={setSigma} />
+      <Num label={t("quant.tool3.days")} value={days} setValue={setDays} />
       <div className="grid grid-2">
-        <div><div className="label">5% 分位（悲观）</div><div className="result">{res.p5.toFixed(2)}</div></div>
-        <div><div className="label">中位数</div><div className="result">{res.p50.toFixed(2)}</div></div>
-        <div><div className="label">95% 分位（乐观）</div><div className="result">{res.p95.toFixed(2)}</div></div>
-        <div><div className="label">期末低于起点的概率</div><div className="result">{res.below.toFixed(1)}%</div></div>
+        <div><div className="label">{t("quant.tool3.p5")}</div><div className="result">{res.p5.toFixed(2)}</div></div>
+        <div><div className="label">{t("quant.tool3.p50")}</div><div className="result">{res.p50.toFixed(2)}</div></div>
+        <div><div className="label">{t("quant.tool3.p95")}</div><div className="result">{res.p95.toFixed(2)}</div></div>
+        <div><div className="label">{t("quant.tool3.below")}</div><div className="result">{res.below.toFixed(1)}%</div></div>
       </div>
-      <p className="muted">2000 条路径的期末极值：{res.min.toFixed(2)} ～ {res.max.toFixed(2)}</p>
+      <p className="muted">{t("quant.tool3.range", { min: res.min.toFixed(2), max: res.max.toFixed(2) })}</p>
     </ToolCard>
   );
 }
 
 // 4. 凯利公式计算器
 function KellyTool() {
+  const { t } = useLanguage();
   const [winRate, setWinRate] = useState("55");
   const [winLoss, setWinLoss] = useState("1.5");
   const res = useMemo(() => {
@@ -163,17 +168,17 @@ function KellyTool() {
   return (
     <ToolCard
       tag="KELLY CRITERION"
-      title="凯利公式计算器"
-      note="凯利比例是长期复利增长最优的理论仓位，但对胜率与盈亏比的估计误差极度敏感。实务中通常只取其 1/4–1/2，并设硬上限。"
+      title={t("quant.tool4.title")}
+      note={t("quant.tool4.note")}
     >
-      <Num label="胜率（%）" value={winRate} setValue={setWinRate} />
-      <Num label="盈亏比（平均盈利 ÷ 平均亏损）" value={winLoss} setValue={setWinLoss} />
+      <Num label={t("quant.tool4.winRate")} value={winRate} setValue={setWinRate} />
+      <Num label={t("quant.tool4.winLoss")} value={winLoss} setValue={setWinLoss} />
       <div className="grid grid-2">
-        <div><div className="label">凯利比例（全额）</div><div className="result">{res.full.toFixed(1)}%</div></div>
-        <div><div className="label">半凯利（1/2）</div><div className="result">{res.half.toFixed(1)}%</div></div>
+        <div><div className="label">{t("quant.tool4.full")}</div><div className="result">{res.full.toFixed(1)}%</div></div>
+        <div><div className="label">{t("quant.tool4.half")}</div><div className="result">{res.half.toFixed(1)}%</div></div>
       </div>
       <p className="muted">
-        四分之一凯利：{res.quarter.toFixed(1)}%{res.full <= 0 ? " · 凯利比例 ≤ 0 说明该策略在当前参数下没有正期望，不应下注。" : ""}
+        {t("quant.tool4.quarter")}{res.quarter.toFixed(1)}%{res.full <= 0 ? t("quant.tool4.nonPositive") : ""}
       </p>
     </ToolCard>
   );
@@ -181,6 +186,7 @@ function KellyTool() {
 
 // 5. 黄金白银比计算器
 function GoldSilverTool() {
+  const { t } = useLanguage();
   const [gold, setGold] = useState("3650");
   const [silver, setSilver] = useState("44");
   const ratio = useMemo(() => {
@@ -189,16 +195,16 @@ function GoldSilverTool() {
     return s > 0 ? g / s : 0;
   }, [gold, silver]);
   const verdict =
-    ratio === 0 ? "请输入金银价格" : ratio > 90 ? "比值偏高：历史上金银比高位常对应白银相对低估（不构成建议）" : ratio < 60 ? "比值偏低：历史上金银比低位常对应白银相对强势（不构成建议）" : "比值处于历史中段区间";
+    ratio === 0 ? t("quant.tool5.empty") : ratio > 90 ? t("quant.tool5.high") : ratio < 60 ? t("quant.tool5.low") : t("quant.tool5.mid");
   return (
     <ToolCard
       tag="GOLD / SILVER"
-      title="黄金白银比计算器"
-      note="金银比 = 金价 ÷ 银价。历史区间大致在 30–100 之间波动；比值本身不预测方向，只描述相对位置。"
+      title={t("quant.tool5.title")}
+      note={t("quant.tool5.note")}
     >
-      <Num label="黄金价格（美元/盎司）" value={gold} setValue={setGold} />
-      <Num label="白银价格（美元/盎司）" value={silver} setValue={setSilver} />
-      <div className="label">金银比</div>
+      <Num label={t("quant.tool5.gold")} value={gold} setValue={setGold} />
+      <Num label={t("quant.tool5.silver")} value={silver} setValue={setSilver} />
+      <div className="label">{t("quant.tool5.ratio")}</div>
       <div className="result">{ratio ? ratio.toFixed(2) : "—"}</div>
       <p className="muted">{verdict}</p>
     </ToolCard>
@@ -207,6 +213,7 @@ function GoldSilverTool() {
 
 // 6. 回撤分析器：输入一串净值，算最大回撤与恢复
 function DrawdownTool() {
+  const { t } = useLanguage();
   const [text, setText] = useState("100, 105, 102, 110, 98, 95, 108, 115, 104, 120");
   const res = useMemo(() => {
     const vals = text
@@ -243,22 +250,22 @@ function DrawdownTool() {
   return (
     <ToolCard
       tag="DRAWDOWN"
-      title="回撤分析器"
-      note="示例净值序列用逗号分隔。最大回撤衡量从前期高点到随后低点的最大跌幅，是风险管理的核心指标。"
+      title={t("quant.tool6.title")}
+      note={t("quant.tool6.note")}
     >
-      <label className="label">净值序列（逗号分隔）</label>
+      <label className="label">{t("quant.tool6.series")}</label>
       <input className="input" value={text} onChange={(e) => setText(e.target.value)} />
       {res ? (
         <div className="grid grid-2">
-          <div><div className="label">最大回撤</div><div className="result">{res.maxDD.toFixed(2)}%</div></div>
-          <div><div className="label">区间总收益</div><div className="result">{res.total.toFixed(2)}%</div></div>
+          <div><div className="label">{t("quant.tool6.maxDD")}</div><div className="result">{res.maxDD.toFixed(2)}%</div></div>
+          <div><div className="label">{t("quant.tool6.total")}</div><div className="result">{res.total.toFixed(2)}%</div></div>
         </div>
       ) : (
-        <p className="loading">请输入至少 2 个有效净值</p>
+        <p className="loading">{t("quant.tool6.need")}</p>
       )}
       {res ? (
         <p className="muted">
-          最大回撤发生在第 {res.ddStart} 个点的高点到第 {res.ddEnd} 个点的低点之间（共 {res.count} 个点）。
+          {t("quant.tool6.where", { a: res.ddStart, b: res.ddEnd, n: res.count })}
         </p>
       ) : null}
     </ToolCard>
@@ -266,12 +273,13 @@ function DrawdownTool() {
 }
 
 export default function Quant() {
+  const { t } = useLanguage();
   return (
     <div className="container">
       <div className="page-head">
         <div className="eyebrow">WHC QUANT LAB</div>
-        <h1>量化研究</h1>
-        <p>将概率、统计与风险管理转化为可检验的分析工具。全部计算均在浏览器本地完成，不上传数据。</p>
+        <h1>{t("quant.title")}</h1>
+        <p>{t("quant.intro")}</p>
       </div>
       <div className="grid grid-2">
         <PositionTool />
@@ -281,10 +289,7 @@ export default function Quant() {
         <GoldSilverTool />
         <DrawdownTool />
       </div>
-      <div className="notice">
-        计算器结果是基于输入参数的数学估算，不代表策略收益预测或交易建议。
-        蒙特卡洛模拟假设价格服从几何布朗运动，真实市场存在肥尾、跳空与波动率聚集，模拟结果会低估极端风险。
-      </div>
+      <div className="notice">{t("quant.notice")}</div>
     </div>
   );
 }

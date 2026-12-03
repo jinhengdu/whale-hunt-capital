@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getSessionUser } from "@/lib/auth";
 
-// 个人自选：登录用户把 crypto / 美股科技股 / A 股标的加星收藏。
-// 只读自己名下的记录；market 取值 crypto | usstocks | ashares。
-const MARKETS = new Set(["crypto", "usstocks", "ashares"]);
+// 个人自选：登录用户把 crypto / 美股科技股 / A 股 / 全球品种（黄金、白银、指数）标的加星收藏。
+// 只读自己名下的记录；market 取值 crypto | usstocks | ashares | global。
+const MARKETS = new Set(["crypto", "usstocks", "ashares", "global"]);
 const SYMBOL_RE = /^[A-Z0-9._-]{1,20}$/;
 const WATCHLIST_MAX = 200; // 每人自选上限
 

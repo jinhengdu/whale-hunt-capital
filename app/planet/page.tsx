@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useLanguage, type DictKey } from "@/lib/i18n";
 
 type Post = {
   id: string;
@@ -12,31 +13,18 @@ type Post = {
   mine: boolean;
 };
 
-const RULES = [
-  "遵守法律法规，不发布任何违法违规内容。",
-  "禁止引战、人身攻击、辱骂与歧视。",
-  "禁止色情暴力、造谣传谣。",
-  "禁止广告引流（微信、QQ群、带单、代投等）。",
-  "禁止承诺收益、保本稳赚等投资诱导。",
-  "违规内容会被删除，严重者封号；发帖即表示同意以上规则。",
-  "帖子内容仅代表作者个人观点，不构成任何投资建议。",
+const RULES: DictKey[] = [
+  "planet.rule1",
+  "planet.rule2",
+  "planet.rule3",
+  "planet.rule4",
+  "planet.rule5",
+  "planet.rule6",
+  "planet.rule7",
 ];
 
-function formatTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("zh-CN", {
-      timeZone: "Asia/Shanghai",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
-
 export default function Planet() {
+  const { t, locale } = useLanguage();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [me, setMe] = useState<string | null>(null);
@@ -45,6 +33,20 @@ export default function Planet() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  function formatTime(iso: string): string {
+    try {
+      return new Date(iso).toLocaleString(locale === "zh" ? "zh-CN" : "en-US", {
+        timeZone: "Asia/Shanghai",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return iso;
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +70,7 @@ export default function Planet() {
     setError("");
     setOk("");
     if (!title.trim() || !content.trim()) {
-      setError("标题和正文都不能为空");
+      setError(t("planet.empty"));
       return;
     }
     setSubmitting(true);
@@ -80,15 +82,15 @@ export default function Planet() {
       });
       const d = await r.json();
       if (!r.ok) {
-        setError(d.error ?? "发帖失败");
+        setError(d.error ?? t("planet.fail"));
         return;
       }
       setTitle("");
       setContent("");
-      setOk("发布成功，正在等待审核");
+      setOk(t("planet.posted"));
       if (d.post) setPosts((p) => [d.post, ...p]);
     } catch {
-      setError("发帖失败，请稍后再试");
+      setError(t("planet.failRetry"));
     } finally {
       setSubmitting(false);
     }
@@ -98,21 +100,21 @@ export default function Planet() {
     <div className="container">
       <div className="page-head">
         <div className="eyebrow">WHC PLANET</div>
-        <h1>星球</h1>
-        <p>猎鲸资本的公开讨论区：注册用户可以发表观点，所有人都可以看到。先发后审，站长会在 5 分钟内完成审核。</p>
+        <h1>{t("planet.title")}</h1>
+        <p>{t("planet.intro")}</p>
       </div>
 
       <div className="section">
         <div className="section-head">
           <div>
             <div className="eyebrow">COMMUNITY RULES</div>
-            <h2>社区规则</h2>
+            <h2>{t("planet.rules")}</h2>
           </div>
         </div>
         <div className="card">
-          {RULES.map((rule) => (
-            <p key={rule} style={{ marginBottom: 8 }}>
-              · {rule}
+          {RULES.map((key) => (
+            <p key={key} style={{ marginBottom: 8 }}>
+              · {t(key)}
             </p>
           ))}
         </div>
@@ -122,29 +124,29 @@ export default function Planet() {
         <div className="section-head">
           <div>
             <div className="eyebrow">NEW POST</div>
-            <h2>发表观点</h2>
+            <h2>{t("planet.newPost")}</h2>
           </div>
         </div>
         {me === null ? (
           <div className="card">
-            <p>发帖需要先登录账号。</p>
+            <p>{t("planet.needLogin")}</p>
             <div style={{ marginTop: 14 }}>
               <Link href="/auth" className="btn">
-                去登录
+                {t("planet.goLogin")}
               </Link>
             </div>
           </div>
         ) : (
           <div className="card">
-            <label className="label">标题（最多 60 字）</label>
+            <label className="label">{t("planet.titleLabel")}</label>
             <input
               className="input"
               value={title}
               maxLength={60}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="写一个标题"
+              placeholder={t("planet.titlePh")}
             />
-            <label className="label">正文（最多 2000 字）</label>
+            <label className="label">{t("planet.bodyLabel")}</label>
             <textarea
               className="input"
               value={content}
@@ -152,15 +154,15 @@ export default function Planet() {
               rows={5}
               style={{ resize: "vertical", fontFamily: "inherit", lineHeight: 1.8 }}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="说说你的观点…"
+              placeholder={t("planet.bodyPh")}
             />
             <div className="muted" style={{ fontSize: 12, marginBottom: 12 }}>
-              {title.length}/60 字 · {content.length}/2000 字
+              {t("planet.count", { a: title.length, b: content.length })}
             </div>
             {error ? <div className="auth-error">{error}</div> : null}
             {ok ? <div className="auth-ok">{ok}</div> : null}
             <button className="btn" onClick={submit} disabled={submitting}>
-              {submitting ? "发布中…" : "发布"}
+              {submitting ? t("planet.posting") : t("planet.post")}
             </button>
           </div>
         )}
@@ -170,15 +172,15 @@ export default function Planet() {
         <div className="section-head">
           <div>
             <div className="eyebrow">DISCUSSIONS</div>
-            <h2>讨论</h2>
+            <h2>{t("planet.discussions")}</h2>
           </div>
-          <span className="tag">先发后审</span>
+          <span className="tag">{t("planet.reviewFirst")}</span>
         </div>
         {!loaded ? (
-          <p className="loading">加载中…</p>
+          <p className="loading">{t("planet.loading")}</p>
         ) : posts.length === 0 ? (
           <div className="card">
-            <p>这里还没有讨论，来发第一条吧。</p>
+            <p>{t("planet.none")}</p>
           </div>
         ) : (
           <div className="grid">
@@ -196,7 +198,7 @@ export default function Planet() {
                   <span className="metric-label">
                     {p.author} · {formatTime(p.createdAt)}
                   </span>
-                  {p.status === "pending" && p.mine ? <span className="tag">审核中</span> : null}
+                  {p.status === "pending" && p.mine ? <span className="tag">{t("planet.pending")}</span> : null}
                 </div>
                 <h3>{p.title}</h3>
                 <p style={{ whiteSpace: "pre-wrap" }}>{p.content}</p>

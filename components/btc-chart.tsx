@@ -9,6 +9,7 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { useLanguage } from "@/lib/i18n";
 
 // BTC / ETH 日线 K 线图：经本站 /api/klines 代理拉取 Binance 公开 K 线（90 天日线），
 // 不需要任何 Key，国内不翻墙也能打开。盘中不逐秒更新——日线按收盘价变化，刷新周期 5 分钟。
@@ -17,6 +18,9 @@ const SYMBOLS = ["BTCUSDT", "ETHUSDT"] as const;
 type Kline = [number, string, string, string, string];
 
 export function BtcChart() {
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -80,7 +84,7 @@ export function BtcChart() {
         chartRef.current?.timeScale().fitContent();
         setError("");
       } catch {
-        if (!cancelled) setError("K 线数据暂不可用");
+        if (!cancelled) setError(tRef.current("chart.error"));
       }
     }
     load();
@@ -105,7 +109,7 @@ export function BtcChart() {
           </button>
         ))}
         <span className="muted" style={{ fontSize: 12, alignSelf: "center" }}>
-          日线 · 过去 90 天 · Binance 公开 K 线
+          {t("chart.dailyNote")}
         </span>
       </div>
       {error ? <p className="loading">{error}</p> : null}

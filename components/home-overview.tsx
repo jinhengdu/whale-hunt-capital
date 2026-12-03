@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLanguage } from "@/lib/i18n";
 
 // 首页市场概览：黄金、白银、DXY、BTC、ETH、上证 + 近期事件卡片。
 // 数据源：Yahoo（金银/DXY）· Binance（BTC/ETH）· 新浪（上证），页面打开后每 30 秒刷新。
+type Quote = { price?: number | string; changePercent?: number | null };
+
 export function HomeOverview() {
-  const [cards, setCards] = useState<{ label: string; value: string; change: string }[]>([]);
+  const { t } = useLanguage();
+  const [data, setData] = useState<{ gold?: Quote; silver?: Quote; dxy?: Quote; btc?: Quote; eth?: Quote; sse?: Quote }>({});
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -17,24 +21,14 @@ export function HomeOverview() {
         ]);
         if (cancelled) return;
         const bySym = (sym: string) => (o?.items ?? []).find((x: { symbol: string }) => x.symbol === sym);
-        const gold = bySym("XAU/USD");
-        const silver = bySym("XAG/USD");
-        const dxy = bySym("DXY");
-        const btc = (c?.items ?? []).find((x: { symbol: string }) => x.symbol === "BTCUSDT");
-        const eth = (c?.items ?? []).find((x: { symbol: string }) => x.symbol === "ETHUSDT");
-        const sse = (a?.indices ?? []).find((x: { code: string }) => x.code === "sh000001");
-        const pct = (v: number | null | undefined) =>
-          v === null || v === undefined || !Number.isFinite(v)
-            ? "—"
-            : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
-        setCards([
-          { label: "黄金 XAU/USD", value: gold?.price ? `$${Number(gold.price).toLocaleString()}` : "—", change: pct(gold?.changePercent) },
-          { label: "白银 XAG/USD", value: silver?.price ? `$${Number(silver.price).toFixed(2)}` : "—", change: pct(silver?.changePercent) },
-          { label: "美元指数 DXY", value: dxy?.price ? Number(dxy.price).toFixed(2) : "—", change: pct(dxy?.changePercent) },
-          { label: "BTC / USDT", value: btc ? `$${Number(btc.price).toLocaleString()}` : "—", change: pct(btc?.changePercent) },
-          { label: "ETH / USDT", value: eth ? `$${Number(eth.price).toLocaleString()}` : "—", change: pct(eth?.changePercent) },
-          { label: "上证指数", value: sse ? Number(sse.price).toFixed(2) : "—", change: pct(sse?.changePercent) },
-        ]);
+        setData({
+          gold: bySym("XAU/USD"),
+          silver: bySym("XAG/USD"),
+          dxy: bySym("DXY"),
+          btc: (c?.items ?? []).find((x: { symbol: string }) => x.symbol === "BTCUSDT"),
+          eth: (c?.items ?? []).find((x: { symbol: string }) => x.symbol === "ETHUSDT"),
+          sse: (a?.indices ?? []).find((x: { code: string }) => x.code === "sh000001"),
+        });
       } catch {
         /* 保持空态 */
       }
@@ -46,6 +40,18 @@ export function HomeOverview() {
       clearInterval(t);
     };
   }, []);
+  const pct = (v: number | null | undefined) =>
+    v === null || v === undefined || !Number.isFinite(v)
+      ? "—"
+      : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
+  const cards = [
+    { label: `${t("home.gold")} XAU/USD`, value: data.gold?.price ? `$${Number(data.gold.price).toLocaleString()}` : "—", change: pct(data.gold?.changePercent) },
+    { label: `${t("home.silver")} XAG/USD`, value: data.silver?.price ? `$${Number(data.silver.price).toFixed(2)}` : "—", change: pct(data.silver?.changePercent) },
+    { label: `${t("home.dxy")} DXY`, value: data.dxy?.price ? Number(data.dxy.price).toFixed(2) : "—", change: pct(data.dxy?.changePercent) },
+    { label: "BTC / USDT", value: data.btc?.price ? `$${Number(data.btc.price).toLocaleString()}` : "—", change: pct(data.btc?.changePercent) },
+    { label: "ETH / USDT", value: data.eth?.price ? `$${Number(data.eth.price).toLocaleString()}` : "—", change: pct(data.eth?.changePercent) },
+    { label: t("home.sse"), value: data.sse?.price ? Number(data.sse.price).toFixed(2) : "—", change: pct(data.sse?.changePercent) },
+  ];
   return (
     <div>
       <div className="grid grid-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))" }}>
@@ -58,7 +64,7 @@ export function HomeOverview() {
         ))}
       </div>
       <p className="muted" style={{ fontSize: 11, marginTop: 10 }}>
-        盘中报价 · Yahoo / Binance / 新浪公开报价 · 每 30 秒刷新 · 快速轮询，可能延迟数秒至数分钟
+        {t("home.overviewNote")}
       </p>
     </div>
   );
@@ -78,6 +84,7 @@ const EVENTS = [
 ];
 
 export function HomeEvents() {
+  const { t } = useLanguage();
   return (
     <div className="grid grid-2">
       {EVENTS.map((e) => (
@@ -86,7 +93,7 @@ export function HomeEvents() {
           <h3>{e.title}</h3>
           <p>{e.desc}</p>
           <p style={{ marginTop: 10 }}>
-            <a href="/calendar" style={{ color: "#d6b46a", fontSize: 13 }}>查看经济日历 →</a>
+            <a href="/calendar" style={{ color: "#d6b46a", fontSize: 13 }}>{t("home.viewCalendarLink")}</a>
           </p>
         </div>
       ))}

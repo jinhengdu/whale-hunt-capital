@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useLanguage } from "@/lib/i18n";
 type Item = { symbol: string; price: string; change: string; volume: string };
 
 const SYMBOLS = ["BTCUSDT", "ETHUSDT"];
@@ -14,6 +15,9 @@ function fromTicker(d: { s: string; c: string; P: string; v: string }): Item {
 }
 
 export function MarketTicker() {
+  const { t, locale } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState("");
   const [live, setLive] = useState(false);
@@ -36,7 +40,7 @@ export function MarketTicker() {
         if (aliveRef.current) setItems(d);
         if (aliveRef.current) setUpdatedAt(new Date());
       } catch {
-        if (aliveRef.current) setError("暂时无法获取行情，请稍后重试。");
+        if (aliveRef.current) setError(tRef.current("ticker.error"));
       }
     };
     loadSnapshot();
@@ -130,10 +134,10 @@ export function MarketTicker() {
   return (
     <div>
       <div style={{ marginBottom: 12 }}>
-        <span className="tag">{live ? "实时 · WEBSOCKET" : "轮询后备 · 2S"}</span>
+        <span className="tag">{live ? t("ticker.live") : t("ticker.polling")}</span>
         {updatedAt ? (
           <span style={{ marginLeft: 8, opacity: 0.75 }}>
-            最后更新 {updatedAt.toLocaleTimeString("zh-CN", { hour12: false })} · 每 5 分钟自动刷新
+            {t("ticker.updated", { time: updatedAt.toLocaleTimeString(locale === "zh" ? "zh-CN" : "en-US", { hour12: false }) })}
           </span>
         ) : null}
       </div>
@@ -156,11 +160,11 @@ export function MarketTicker() {
                     {Number(x.change).toFixed(2)}% · 24H
                   </div>
                   <p style={{ marginTop: 12 }}>
-                    24小时成交量：{Number(x.volume).toLocaleString("en-US", { maximumFractionDigits: 2 })}
+                    {t("ticker.volume24h")}{Number(x.volume).toLocaleString("en-US", { maximumFractionDigits: 2 })}
                   </p>
                 </>
               ) : (
-                <div className="loading">{error || "正在加载行情…"}</div>
+                <div className="loading">{error || t("ticker.loading")}</div>
               )}
             </div>
           );

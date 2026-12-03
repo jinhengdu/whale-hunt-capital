@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useLanguage } from "@/lib/i18n";
 
 // 市场板块共享组件：锚点卡片、美债、crypto 全市场、美股科技股、A 股、自选。
 // 数据源与刷新频率见各组件注释；所有「快速轮询」类数据都如实标注延迟。
@@ -25,6 +27,9 @@ export function useMe() {
 export type WatchItem = { symbol: string; market: string };
 
 export function useWatchlist() {
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const { me, loaded } = useMe();
   const [items, setItems] = useState<WatchItem[]>([]);
   const [notice, setNotice] = useState("");
@@ -64,7 +69,7 @@ export function useWatchlist() {
     async (symbol: string, market: string) => {
       if (!me) {
         // 未登录点星星不再静默失败：明确提示并引导去登录。
-        showNotice("请先登录再收藏自选");
+        showNotice(tRef.current("ms.watchLogin"));
         return "login";
       }
       const starred = has(symbol, market);
@@ -82,7 +87,7 @@ export function useWatchlist() {
         );
         return "ok";
       }
-      showNotice("加入自选失败，请稍后再试");
+      showNotice(tRef.current("ms.watchFail"));
       return "error";
     },
     [me, has, showNotice],
@@ -93,18 +98,19 @@ export function useWatchlist() {
 // 自选提示：未登录时显示显眼的登录引导；点星星失败时显示错误提示。
 // 放在每张行情表下方，替代原来只有一行小灰字的提示。
 function WatchHint({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
+  const { t } = useLanguage();
   if (watch.notice) {
     return (
       <div className="notice" style={{ marginTop: 10 }}>
-        {watch.notice} <a href="/auth" style={{ color: "#d6b46a" }}>去登录 / 注册 →</a>
+        {watch.notice} <a href="/auth" style={{ color: "#d6b46a" }}>{t("ms.watchLoginLink")}</a>
       </div>
     );
   }
   if (!watch.me && watch.loaded) {
     return (
       <div className="notice" style={{ marginTop: 10 }}>
-        ☆ 收藏自选需要先登录：登录后点表里的 ☆ 即可收藏，收藏后在「我的自选」查看实时价格。
-        <a href="/auth" style={{ color: "#d6b46a" }}> 去登录 / 注册 →</a>
+        {t("ms.watchHint")}
+        <a href="/auth" style={{ color: "#d6b46a" }}> {t("ms.watchLoginLink")}</a>
       </div>
     );
   }
@@ -112,11 +118,12 @@ function WatchHint({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
 }
 
 function Star({ starred, onClick }: { starred: boolean; onClick: () => void }) {
+  const { t } = useLanguage();
   return (
     <button
       type="button"
       onClick={onClick}
-      title={starred ? "取消自选" : "加入自选"}
+      title={starred ? t("ms.starRemove") : t("ms.starAdd")}
       style={{
         background: "none",
         border: "none",
@@ -161,6 +168,7 @@ function Change({ v, suffix = "%" }: { v: number | null | undefined; suffix?: st
 // 盘中报价，页面打开后每 30 秒刷新；快速轮询，可能延迟数秒至数分钟。
 
 type OverviewItem = {
+  id: string;
   symbol: string;
   name: string;
   price: number | null;
@@ -169,6 +177,9 @@ type OverviewItem = {
 };
 
 export function OverviewCards() {
+  const { t, locale } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [items, setItems] = useState<OverviewItem[]>([]);
   const [asOf, setAsOf] = useState("");
   const [error, setError] = useState("");
@@ -184,7 +195,7 @@ export function OverviewCards() {
         setAsOf(d?.asOf ?? "");
         setError("");
       } catch {
-        if (!cancelled) setError("盘中报价暂不可用");
+        if (!cancelled) setError(tRef.current("ms.overviewError"));
       }
     }
     load();
@@ -205,25 +216,27 @@ export function OverviewCards() {
     <div>
       <div className="grid grid-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))" }}>
         {items.map((x) => (
-          <div key={x.symbol} className="card">
-            <div className="metric-label">{x.name}</div>
-            <div className="metric-value" style={{ fontSize: 20 }}>
-              {x.symbol === "DXY" ? fmt(x.price) : fmt(x.price)}
+          <Link key={x.symbol} href={`/markets/${x.id}`} style={{ textDecoration: "none", color: "inherit" }}>
+            <div className="card" style={{ cursor: "pointer", height: "100%" }}>
+              <div className="metric-label">{x.name}</div>
+              <div className="metric-value" style={{ fontSize: 20 }}>
+                {x.symbol === "DXY" ? fmt(x.price) : fmt(x.price)}
+              </div>
+              <div className="market-change">
+                <Change v={x.changePercent} /> {x.change !== null ? `(${x.change >= 0 ? "+" : ""}${fmt(x.change)})` : ""}
+              </div>
             </div>
-            <div className="market-change">
-              <Change v={x.changePercent} /> {x.change !== null ? `(${x.change >= 0 ? "+" : ""}${fmt(x.change)})` : ""}
-            </div>
-          </div>
+          </Link>
         ))}
         <div className="card">
-          <div className="metric-label">金银比（金价 ÷ 银价）</div>
+          <div className="metric-label">{t("ms.ratio")}</div>
           <div className="metric-value" style={{ fontSize: 20 }}>{ratio ? fmt(ratio) : "—"}</div>
-          <div className="market-change muted">黄金相对白银的倍数</div>
+          <div className="market-change muted">{t("ms.ratioDesc")}</div>
         </div>
       </div>
       <p className="muted" style={{ fontSize: 11, marginTop: 10 }}>
-        盘中报价 · Yahoo Finance 公开报价 · 每 30 秒刷新 · 快速轮询，可能延迟数秒至数分钟
-        {asOf ? ` · 更新于 ${new Date(asOf).toLocaleString("zh-CN", { hour12: false })}` : ""}
+        {t("ms.overviewNote")}
+        {asOf ? ` · ${t("ms.updatedAt")} ${new Date(asOf).toLocaleString(locale === "zh" ? "zh-CN" : "en-US", { hour12: false })}` : ""}
       </p>
     </div>
   );
@@ -261,6 +274,9 @@ function Sparkline({ history }: { history: { date: string; value: number }[] }) 
 }
 
 export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [series, setSeries] = useState<FredSeries[]>([]);
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [error, setError] = useState("");
@@ -278,7 +294,7 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
           setError(d?.error ?? "");
         }
       } catch {
-        if (!cancelled) setError("FRED 数据暂不可用");
+        if (!cancelled) setError(tRef.current("ms.fredError"));
       }
     }
     load();
@@ -291,8 +307,7 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
   if (configured === false) {
     return (
       <div className="notice">
-        美债收益率与宏观数据「待配置」——尚未配置 FRED_API_KEY（免费注册即可获得）。
-        配置后此处自动显示最新观测值。FRED 日频 · 按观测日期展示。
+        {t("ms.fredPending")}
       </div>
     );
   }
@@ -310,14 +325,14 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
               <span style={{ fontSize: 13, color: "#8a97a3" }}> {s.unit}</span>
             </div>
             <div className="muted" style={{ fontSize: 12 }}>
-              观测日期 {s.date ?? "—"}
+              {t("ms.obsDate")} {s.date ?? "—"}
             </div>
             <Sparkline history={s.history.slice(-60)} />
           </div>
         ))}
       </div>
       <p className="muted" style={{ fontSize: 11, marginTop: 10 }}>
-        FRED 日频 · 按观测日期展示 · 圣路易斯联储官方数据 · 每 5 分钟刷新
+        {t("ms.fredNote")}
       </p>
     </div>
   );
@@ -340,6 +355,9 @@ type CryptoRow = {
 };
 
 export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [rows, setRows] = useState<CryptoRow[]>([]);
   const [q, setQ] = useState("");
   const [sortKey, setSortKey] = useState<"quoteVolume" | "changePercent" | "price">("quoteVolume");
@@ -355,7 +373,7 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
         setRows(Array.isArray(d?.items) ? d.items : []);
         setError("");
       } catch {
-        if (!cancelled) setError("Crypto 行情暂不可用");
+        if (!cancelled) setError(tRef.current("ms.cryptoError"));
       }
     }
     load();
@@ -382,7 +400,7 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
         <input
           className="input"
           style={{ maxWidth: 260, margin: 0 }}
-          placeholder="搜索币种，如 BTC / SOL"
+          placeholder={t("ms.searchCrypto")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -392,12 +410,12 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
           value={sortKey}
           onChange={(e) => setSortKey(e.target.value as typeof sortKey)}
         >
-          <option value="quoteVolume">按 24h 成交额排序</option>
-          <option value="changePercent">按 24h 涨跌幅排序</option>
-          <option value="price">按价格排序</option>
+          <option value="quoteVolume">{t("ms.sortVolume")}</option>
+          <option value="changePercent">{t("ms.sortChange")}</option>
+          <option value="price">{t("ms.sortPrice")}</option>
         </select>
         <span className="muted" style={{ fontSize: 12 }}>
-          Binance · USDT 现货 · 24h 成交额前 100 · 每 30 秒刷新
+          {t("ms.cryptoNote")}
         </span>
       </div>
       {error ? <p className="loading">{error}</p> : null}
@@ -405,14 +423,14 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
         <table className="table">
           <thead>
             <tr>
-              <th>自选</th>
-              <th>交易对</th>
-              <th>现价</th>
-              <th>24h 涨跌</th>
-              <th>24h 最高</th>
-              <th>24h 最低</th>
-              <th>24h 成交量</th>
-              <th>24h 成交额</th>
+              <th>{t("ms.thWatch")}</th>
+              <th>{t("ms.thPair")}</th>
+              <th>{t("ms.thPrice")}</th>
+              <th>{t("ms.thChange24h")}</th>
+              <th>{t("ms.thHigh24h")}</th>
+              <th>{t("ms.thLow24h")}</th>
+              <th>{t("ms.thVol24h")}</th>
+              <th>{t("ms.thTurn24h")}</th>
             </tr>
           </thead>
           <tbody>
@@ -421,7 +439,11 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
                 <td>
                   <Star starred={watch.has(x.symbol, "crypto")} onClick={() => watch.toggle(x.symbol, "crypto")} />
                 </td>
-                <td>{x.symbol}</td>
+                <td>
+                  <Link href={`/markets/${x.symbol}`} style={{ color: "inherit", textDecoration: "none" }}>
+                    {x.symbol}
+                  </Link>
+                </td>
                 <td>${fmt(x.price, x.price < 1 ? 4 : 2)}</td>
                 <td><Change v={x.changePercent} /></td>
                 <td>${fmt(x.high, x.high < 1 ? 4 : 2)}</td>
@@ -433,7 +455,7 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
           </tbody>
         </table>
       </div>
-      {filtered.length === 0 && !error ? <p className="loading">暂无匹配币种</p> : null}
+      {filtered.length === 0 && !error ? <p className="loading">{t("ms.noMatchCoin")}</p> : null}
       <WatchHint watch={watch} />
     </div>
   );
@@ -455,6 +477,9 @@ type UsRow = {
 };
 
 export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [rows, setRows] = useState<UsRow[]>([]);
   const [q, setQ] = useState("");
   const [sortKey, setSortKey] = useState<"marketCap" | "changePercent" | "price">("marketCap");
@@ -470,7 +495,7 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
         setRows(Array.isArray(d?.items) ? d.items : []);
         setError("");
       } catch {
-        if (!cancelled) setError("美股科技股行情暂不可用");
+        if (!cancelled) setError(tRef.current("ms.usError"));
       }
     }
     load();
@@ -497,7 +522,7 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
         <input
           className="input"
           style={{ maxWidth: 260, margin: 0 }}
-          placeholder="搜索代码或中文名，如 NVDA / 英伟达"
+          placeholder={t("ms.searchUs")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -507,12 +532,12 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
           value={sortKey}
           onChange={(e) => setSortKey(e.target.value as typeof sortKey)}
         >
-          <option value="marketCap">按市值排序</option>
-          <option value="changePercent">按涨跌幅排序</option>
-          <option value="price">按价格排序</option>
+          <option value="marketCap">{t("ms.sortMktCap")}</option>
+          <option value="changePercent">{t("ms.sortChange")}</option>
+          <option value="price">{t("ms.sortPrice")}</option>
         </select>
         <span className="muted" style={{ fontSize: 12 }}>
-          TradingView 公开报价 · 每 20 秒刷新 · 快速轮询，可能延迟数秒至数分钟
+          {t("ms.usNote")}
         </span>
       </div>
       {error ? <p className="loading">{error}</p> : null}
@@ -520,16 +545,16 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
         <table className="table">
           <thead>
             <tr>
-              <th>自选</th>
-              <th>代码</th>
-              <th>名称</th>
-              <th>现价</th>
-              <th>涨跌</th>
-              <th>开盘</th>
-              <th>最高</th>
-              <th>最低</th>
-              <th>成交量</th>
-              <th>市值</th>
+              <th>{t("ms.thWatch")}</th>
+              <th>{t("ms.thTicker")}</th>
+              <th>{t("ms.thName")}</th>
+              <th>{t("ms.thPrice")}</th>
+              <th>{t("ms.thChange")}</th>
+              <th>{t("ms.thOpen")}</th>
+              <th>{t("ms.thHigh")}</th>
+              <th>{t("ms.thLow")}</th>
+              <th>{t("ms.thVolume")}</th>
+              <th>{t("ms.thMktCap")}</th>
             </tr>
           </thead>
           <tbody>
@@ -538,7 +563,11 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
                 <td>
                   <Star starred={watch.has(x.symbol, "usstocks")} onClick={() => watch.toggle(x.symbol, "usstocks")} />
                 </td>
-                <td>{x.symbol}</td>
+                <td>
+                  <Link href={`/markets/${x.symbol}`} style={{ color: "inherit", textDecoration: "none" }}>
+                    {x.symbol}
+                  </Link>
+                </td>
                 <td>{x.name}</td>
                 <td>${fmt(x.price)}</td>
                 <td><Change v={x.changePercent} /></td>
@@ -552,7 +581,7 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
           </tbody>
         </table>
       </div>
-      {filtered.length === 0 && !error ? <p className="loading">暂无匹配个股</p> : null}
+      {filtered.length === 0 && !error ? <p className="loading">{t("ms.noMatchStock")}</p> : null}
       <WatchHint watch={watch} />
     </div>
   );
@@ -584,6 +613,9 @@ type AshareData = {
 };
 
 export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [data, setData] = useState<AshareData | null>(null);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
@@ -598,7 +630,7 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
         setData(d);
         setError("");
       } catch {
-        if (!cancelled) setError("A 股行情暂不可用");
+        if (!cancelled) setError(tRef.current("ms.aError"));
       }
     }
     load();
@@ -619,7 +651,9 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
       <div className="metric-label">{title}</div>
       {list.slice(0, 5).map((x) => (
         <div key={x.code} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", fontSize: 13 }}>
-          <span>{x.name}</span>
+          <Link href={`/markets/${x.code}`} style={{ color: "inherit", textDecoration: "none" }}>
+            {x.name}
+          </Link>
           <span><Change v={x.changePercent} /></span>
         </div>
       ))}
@@ -630,20 +664,22 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
       {data ? (
         <div className="grid grid-4" style={{ marginBottom: 16 }}>
           {data.indices.map((x) => (
-            <div key={x.code} className="card">
-              <div className="metric-label">{x.name}</div>
-              <div className="metric-value" style={{ fontSize: 20 }}>{fmt(x.price)}</div>
-              <div className="market-change"><Change v={x.changePercent} /></div>
-            </div>
+            <Link key={x.code} href={`/markets/${x.code}`} style={{ textDecoration: "none", color: "inherit" }}>
+              <div className="card" style={{ cursor: "pointer", height: "100%" }}>
+                <div className="metric-label">{x.name}</div>
+                <div className="metric-value" style={{ fontSize: 20 }}>{fmt(x.price)}</div>
+                <div className="market-change"><Change v={x.changePercent} /></div>
+              </div>
+            </Link>
           ))}
         </div>
       ) : null}
       <div className="grid grid-3" style={{ marginBottom: 16 }}>
         {data ? (
           <>
-            {board("涨幅榜 · 样本池", data.topGainers)}
-            {board("跌幅榜 · 样本池", data.topLosers)}
-            {board("成交额榜 · 样本池", data.topAmount)}
+            {board(t("ms.gainers"), data.topGainers)}
+            {board(t("ms.losers"), data.topLosers)}
+            {board(t("ms.topAmount"), data.topAmount)}
           </>
         ) : null}
       </div>
@@ -651,12 +687,12 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
         <input
           className="input"
           style={{ maxWidth: 260, margin: 0 }}
-          placeholder="搜索名称或代码，如 茅台 / 600519"
+          placeholder={t("ms.searchA")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         <span className="muted" style={{ fontSize: 12 }}>
-          新浪财经公开行情 · 每 20 秒刷新 · 快速轮询，可能延迟数秒至数分钟 · 榜单基于蓝筹样本池，非全市场排名
+          {t("ms.aNote")}
         </span>
       </div>
       {error ? <p className="loading">{error}</p> : null}
@@ -664,17 +700,17 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
         <table className="table">
           <thead>
             <tr>
-              <th>自选</th>
-              <th>代码</th>
-              <th>名称</th>
-              <th>现价</th>
-              <th>涨跌</th>
-              <th>涨跌幅</th>
-              <th>开盘</th>
-              <th>最高</th>
-              <th>最低</th>
-              <th>成交量（手）</th>
-              <th>成交额（元）</th>
+              <th>{t("ms.thWatch")}</th>
+              <th>{t("ms.thCode")}</th>
+              <th>{t("ms.thName")}</th>
+              <th>{t("ms.thPrice")}</th>
+              <th>{t("ms.thChangeAmt")}</th>
+              <th>{t("ms.thChangePct")}</th>
+              <th>{t("ms.thOpen")}</th>
+              <th>{t("ms.thHigh")}</th>
+              <th>{t("ms.thLow")}</th>
+              <th>{t("ms.thVolLots")}</th>
+              <th>{t("ms.thTurnCny")}</th>
             </tr>
           </thead>
           <tbody>
@@ -684,7 +720,11 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
                   <Star starred={watch.has(x.code.toUpperCase(), "ashares")} onClick={() => watch.toggle(x.code.toUpperCase(), "ashares")} />
                 </td>
                 <td>{x.code}</td>
-                <td>{x.name}</td>
+                <td>
+                  <Link href={`/markets/${x.code}`} style={{ color: "inherit", textDecoration: "none" }}>
+                    {x.name}
+                  </Link>
+                </td>
                 <td>¥{fmt(x.price)}</td>
                 <td className={x.change >= 0 ? "positive" : "negative"}>
                   {x.change >= 0 ? "+" : ""}{fmt(x.change)}
@@ -700,7 +740,7 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
           </tbody>
         </table>
       </div>
-      {stocks.length === 0 && !error ? <p className="loading">暂无匹配个股</p> : null}
+      {stocks.length === 0 && !error ? <p className="loading">{t("ms.noMatchStock")}</p> : null}
       <WatchHint watch={watch} />
     </div>
   );
@@ -709,9 +749,12 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
 // ---------- 6. 我的自选 ----------
 // 读取 /api/watchlist，结合三类行情接口展示自选标的的最新价。未登录提示去登录。
 
-type PricedWatch = { symbol: string; market: string; name: string; price: string; change: number | null };
+type PricedWatch = { symbol: string; market: string; name: string; price: string; change: number | null; slug: string };
+
+type OverviewRow = { id: string; name: string; price: number; changePercent: number };
 
 export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
+  const { t } = useLanguage();
   const [priced, setPriced] = useState<PricedWatch[]>([]);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
@@ -723,10 +766,11 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
     async function load() {
       setLoading(true);
       try {
-        const [c, u, a] = await Promise.all([
+        const [c, u, a, o] = await Promise.all([
           fetch("/api/crypto").then((r) => r.json()).catch(() => ({})),
           fetch("/api/usstocks").then((r) => r.json()).catch(() => ({})),
           fetch("/api/ashares").then((r) => r.json()).catch(() => ({})),
+          fetch("/api/overview").then((r) => r.json()).catch(() => ({})),
         ]);
         if (cancelled) return;
         const out: PricedWatch[] = [];
@@ -735,28 +779,41 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
             const row = (c?.items ?? []).find((x: CryptoRow) => x.symbol === item.symbol);
             out.push({
               symbol: item.symbol,
-              market: "Crypto",
+              market: "crypto",
               name: row?.base ?? item.symbol,
               price: row ? `$${fmt(row.price, row.price < 1 ? 4 : 2)}` : "—",
               change: row?.changePercent ?? null,
+              slug: item.symbol,
             });
           } else if (item.market === "usstocks") {
             const row = (u?.items ?? []).find((x: UsRow) => x.symbol === item.symbol);
             out.push({
               symbol: item.symbol,
-              market: "美股科技股",
+              market: "usstocks",
               name: row?.name ?? item.symbol,
               price: row?.price !== null && row?.price !== undefined ? `$${fmt(row.price)}` : "—",
               change: row?.changePercent ?? null,
+              slug: item.symbol,
+            });
+          } else if (item.market === "global") {
+            const row = (o?.items ?? []).find((x: OverviewRow) => x.id.toUpperCase() === item.symbol);
+            out.push({
+              symbol: item.symbol,
+              market: "global",
+              name: row?.name ?? item.symbol,
+              price: row ? fmt(row.price) : "—",
+              change: row?.changePercent ?? null,
+              slug: item.symbol.toLowerCase(),
             });
           } else {
             const row = (a?.stocks ?? []).find((x: AshareRow) => x.code.toUpperCase() === item.symbol);
             out.push({
               symbol: item.symbol,
-              market: "A 股",
+              market: "ashares",
               name: row?.name ?? item.symbol,
               price: row ? `¥${fmt(row.price)}` : "—",
               change: row?.changePercent ?? null,
+              slug: item.symbol.toLowerCase(),
             });
           }
         }
@@ -772,46 +829,50 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
       clearInterval(t);
     };
   }, [watch.me, watch.items]);
-  if (!watch.loaded) return <p className="loading">正在读取登录状态…</p>;
+  if (!watch.loaded) return <p className="loading">{t("ms.watchLoading")}</p>;
   if (!watch.me) {
     return (
       <div className="notice">
-        <b>自选需要登录。</b>登录后，在下方 crypto / 美股科技股 / A 股表上点 ★ 即可收藏，收藏后这里会实时显示价格与涨跌。
-        <a href="/auth" style={{ color: "#d6b46a" }}> 去登录 / 注册 →</a>
+        <b>{t("ms.watchNeedLogin")}</b>
+        <a href="/auth" style={{ color: "#d6b46a" }}> {t("ms.watchLoginLink")}</a>
       </div>
     );
   }
   if (watch.items.length === 0) {
-    return <p className="muted" style={{ fontSize: 13 }}>暂无自选。在下方 crypto / 美股科技股 / A 股表上点 ★ 即可收藏。</p>;
+    return <p className="muted" style={{ fontSize: 13 }}>{t("ms.watchEmpty")}</p>;
   }
   return (
     <div>
-      {loading && priced.length === 0 ? <p className="loading">正在加载自选行情…</p> : null}
+      {loading && priced.length === 0 ? <p className="loading">{t("ms.watchLoadingQuotes")}</p> : null}
       <div style={{ overflowX: "auto" }}>
         <table className="table">
           <thead>
             <tr>
-              <th>标的</th>
-              <th>市场</th>
-              <th>现价</th>
-              <th>涨跌</th>
-              <th>操作</th>
+              <th>{t("ms.thSymbol")}</th>
+              <th>{t("ms.thMarket")}</th>
+              <th>{t("ms.thPrice")}</th>
+              <th>{t("ms.thChange")}</th>
+              <th>{t("ms.thAction")}</th>
             </tr>
           </thead>
           <tbody>
             {priced.map((x) => (
               <tr key={`${x.market}-${x.symbol}`}>
-                <td>{x.name} · {x.symbol}</td>
-                <td>{x.market}</td>
+                <td>
+                  <Link href={`/markets/${x.slug}`} style={{ color: "inherit", textDecoration: "none" }}>
+                    {x.name} · {x.symbol}
+                  </Link>
+                </td>
+                <td>{x.market === "crypto" ? "Crypto" : x.market === "usstocks" ? t("ms.marketUs") : x.market === "global" ? t("ms.marketGlobal") : t("ms.marketA")}</td>
                 <td>{x.price}</td>
                 <td><Change v={x.change} /></td>
                 <td>
                   <button
                     type="button"
                     className="auth-link"
-                    onClick={() => watch.toggle(x.symbol, x.market === "Crypto" ? "crypto" : x.market === "美股科技股" ? "usstocks" : "ashares")}
+                    onClick={() => watch.toggle(x.symbol, x.market)}
                   >
-                    移除
+                    {t("ms.remove")}
                   </button>
                 </td>
               </tr>

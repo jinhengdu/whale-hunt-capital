@@ -1,3 +1,7 @@
+"use client";
+
+import { useLanguage } from "@/lib/i18n";
+
 // 经济日历：近期重要经济事件按日期排序。
 // 只写已知的近期日期（FOMC 2026-12-09、非农 2026-12-04）；
 // 其余按常规发布周期说明，不编造不确定的具体日期。
@@ -28,18 +32,19 @@ const CYCLES = [
 ];
 
 export default function CalendarPage() {
+  const { t } = useLanguage();
   return (
     <div className="container">
       <div className="page-head">
         <div className="eyebrow">ECONOMIC CALENDAR</div>
-        <h1>经济日历</h1>
-        <p>跟踪重要经济数据发布时间与市场影响。日期以官方公布为准；未确认的日期只按常规周期说明，不做推测。</p>
+        <h1>{t("calendar.title")}</h1>
+        <p>{t("calendar.intro")}</p>
       </div>
       <div className="section" style={{ paddingTop: 0 }}>
         <div className="section-head">
           <div>
             <div className="eyebrow">UPCOMING</div>
-            <h2>近期重要事件</h2>
+            <h2>{t("calendar.upcoming")}</h2>
           </div>
         </div>
         {EVENTS.map((e) => (
@@ -55,16 +60,16 @@ export default function CalendarPage() {
         <div className="section-head">
           <div>
             <div className="eyebrow">RELEASE CYCLE</div>
-            <h2>常规发布周期</h2>
+            <h2>{t("calendar.cycles")}</h2>
           </div>
         </div>
         <div style={{ overflowX: "auto" }}>
           <table className="table">
             <thead>
               <tr>
-                <th>数据</th>
-                <th>发布周期</th>
-                <th>关注要点</th>
+                <th>{t("calendar.thData")}</th>
+                <th>{t("calendar.thCycle")}</th>
+                <th>{t("calendar.thWatch")}</th>
               </tr>
             </thead>
             <tbody>
@@ -78,10 +83,7 @@ export default function CalendarPage() {
             </tbody>
           </table>
         </div>
-        <div className="notice">
-          本页日期以美国劳工部、商务部与美联储官方公布为准；具体时间可能因夏令时调整而变化，
-          请以官方日程核对。本站内容仅供信息与教育用途，不构成投资建议。
-        </div>
+        <div className="notice">{t("calendar.notice")}</div>
       </div>
     </div>
   );

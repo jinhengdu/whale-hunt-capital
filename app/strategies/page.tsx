@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMe } from "@/components/market-sections";
+import { useLanguage, type DictKey } from "@/lib/i18n";
 
 // 交易策略：Supabase strategies 表。读取公开；撰写/编辑仅限内部研究账号。
 type Strategy = {
@@ -34,17 +35,18 @@ const EMPTY: Omit<Strategy, "id" | "updated_at"> = {
 
 type FormKey = keyof typeof EMPTY;
 
-const FIELDS: { key: FormKey; label: string }[] = [
-  { key: "basis", label: "逻辑基础" },
-  { key: "conditions", label: "适用条件" },
-  { key: "entry_rules", label: "入场规则" },
-  { key: "exit_rules", label: "出场规则" },
-  { key: "invalidation", label: "失效条件" },
-  { key: "position_rules", label: "仓位规则" },
-  { key: "stop_rules", label: "止损规则" },
+const FIELDS: { key: FormKey; labelKey: DictKey }[] = [
+  { key: "basis", labelKey: "strategies.fBasis" },
+  { key: "conditions", labelKey: "strategies.fConditions" },
+  { key: "entry_rules", labelKey: "strategies.fEntry" },
+  { key: "exit_rules", labelKey: "strategies.fExit" },
+  { key: "invalidation", labelKey: "strategies.fInvalidation" },
+  { key: "position_rules", labelKey: "strategies.fPosition" },
+  { key: "stop_rules", labelKey: "strategies.fStop" },
 ];
 
 export default function StrategiesPage() {
+  const { t } = useLanguage();
   const { me, isInternal } = useMe();
   const [items, setItems] = useState<Strategy[]>([]);
   const [family, setFamily] = useState("全部");
@@ -93,7 +95,7 @@ export default function StrategiesPage() {
   };
   const submit = async () => {
     if (!form.name.trim()) {
-      setMsg("策略名称必填");
+      setMsg(t("strategies.nameRequired"));
       return;
     }
     const r = await fetch("/api/strategies", {
@@ -103,16 +105,16 @@ export default function StrategiesPage() {
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      setMsg(d?.error ?? "保存失败");
+      setMsg(d?.error ?? t("strategies.saveFail"));
       return;
     }
-    setMsg("已保存");
+    setMsg(t("strategies.saved"));
     setForm(EMPTY);
     setEditingId(null);
     load();
   };
   const remove = async (id: string) => {
-    if (!confirm("确定删除这条策略吗？")) return;
+    if (!confirm(t("strategies.confirmDelete"))) return;
     await fetch("/api/strategies", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -125,27 +127,27 @@ export default function StrategiesPage() {
     <div className="container">
       <div className="page-head">
         <div className="eyebrow">TRADING STRATEGIES</div>
-        <h1>交易策略</h1>
-        <p>建立规则明确、可回测、具有失效条件的策略档案。每条策略都写明逻辑、条件、入场出场与止损，策略本身不预测收益。</p>
+        <h1>{t("strategies.title")}</h1>
+        <p>{t("strategies.intro")}</p>
       </div>
 
       {isInternal ? (
         <div className="card" style={{ marginBottom: 24 }}>
           <span className="tag">INTERNAL</span>
-          <h3>{editingId ? "编辑策略" : "新增策略"}</h3>
+          <h3>{editingId ? t("strategies.edit") : t("strategies.new")}</h3>
           <div className="grid grid-2">
             <div>
-              <label className="label">策略名称</label>
+              <label className="label">{t("strategies.name")}</label>
               <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </div>
             <div>
-              <label className="label">策略家族（如 趋势策略 / 技术指标 / 纪律模块）</label>
+              <label className="label">{t("strategies.family")}</label>
               <input className="input" value={form.family} onChange={(e) => setForm({ ...form, family: e.target.value })} />
             </div>
           </div>
           {FIELDS.map((f) => (
             <div key={f.key}>
-              <label className="label">{f.label}</label>
+              <label className="label">{t(f.labelKey)}</label>
               <textarea
                 className="input"
                 style={{ minHeight: 64, resize: "vertical", fontFamily: "inherit", lineHeight: 1.7 }}
@@ -155,12 +157,12 @@ export default function StrategiesPage() {
             </div>
           ))}
           <div>
-            <label className="label">表现备注（可选）</label>
+            <label className="label">{t("strategies.perfNote")}</label>
             <input className="input" value={form.performance_note} onChange={(e) => setForm({ ...form, performance_note: e.target.value })} />
           </div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <button type="button" className="btn" onClick={submit}>{editingId ? "保存修改" : "发布策略"}</button>
-            {editingId ? <button type="button" className="btn secondary" onClick={startNew}>取消编辑</button> : null}
+            <button type="button" className="btn" onClick={submit}>{editingId ? t("strategies.save") : t("strategies.publish")}</button>
+            {editingId ? <button type="button" className="btn secondary" onClick={startNew}>{t("strategies.cancel")}</button> : null}
             {msg ? <span className="muted" style={{ fontSize: 13 }}>{msg}</span> : null}
           </div>
         </div>
@@ -169,31 +171,31 @@ export default function StrategiesPage() {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18 }}>
         {families.map((f) => (
           <button key={f} type="button" className={`auth-tab${family === f ? " active" : ""}`} onClick={() => setFamily(f)}>
-            {f}
+            {f === "全部" ? t("strategies.all") : f}
           </button>
         ))}
       </div>
 
       {loading ? (
-        <p className="loading">正在加载策略…</p>
+        <p className="loading">{t("strategies.loading")}</p>
       ) : shown.length === 0 ? (
-        <div className="notice">暂无策略。策略由内部研究账号在后台发布，发布后会在此展示。</div>
+        <div className="notice">{t("strategies.none")}</div>
       ) : (
         shown.map((s) => (
           <div key={s.id} className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <div>
-                <span className="tag">{s.family || "策略"}</span>
+                <span className="tag">{s.family || t("strategies.defaultFamily")}</span>
                 <h3 style={{ fontSize: 19 }}>{s.name}</h3>
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
                 <button type="button" className="auth-tab" onClick={() => setOpenId(openId === s.id ? null : s.id)}>
-                  {openId === s.id ? "收起详情" : "查看详情"}
+                  {openId === s.id ? t("strategies.hideDetails") : t("strategies.viewDetails")}
                 </button>
                 {isInternal ? (
                   <>
-                    <button type="button" className="auth-tab" onClick={() => startEdit(s)}>编辑</button>
-                    <button type="button" className="auth-tab" onClick={() => remove(s.id)}>删除</button>
+                    <button type="button" className="auth-tab" onClick={() => startEdit(s)}>{t("strategies.editBtn")}</button>
+                    <button type="button" className="auth-tab" onClick={() => remove(s.id)}>{t("strategies.deleteBtn")}</button>
                   </>
                 ) : null}
               </div>
@@ -203,13 +205,13 @@ export default function StrategiesPage() {
               <div style={{ marginTop: 14 }}>
                 {FIELDS.slice(1).map((f) => (
                   <div key={f.key} style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
-                    <div className="label">{f.label}</div>
+                    <div className="label">{t(f.labelKey)}</div>
                     <div style={{ fontSize: 14, lineHeight: 1.8, marginTop: 4 }}>{s[f.key] || "—"}</div>
                   </div>
                 ))}
                 {s.performance_note ? (
                   <div style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
-                    <div className="label">表现备注</div>
+                    <div className="label">{t("strategies.perfNoteLabel")}</div>
                     <div style={{ fontSize: 14, lineHeight: 1.8, marginTop: 4 }}>{s.performance_note}</div>
                   </div>
                 ) : null}
@@ -218,7 +220,7 @@ export default function StrategiesPage() {
           </div>
         ))
       )}
-      {!me ? <p className="muted" style={{ fontSize: 12 }}>策略内容公开可读；登录内部研究账号后可撰写与编辑。</p> : null}
+      {!me ? <p className="muted" style={{ fontSize: 12 }}>{t("strategies.publicNote")}</p> : null}
     </div>
   );
 }
