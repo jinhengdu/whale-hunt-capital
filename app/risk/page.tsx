@@ -14,6 +14,11 @@ type BacktestResult = {
   endValue: number;
   worstDay: number;
   days: number;
+  // 与回测同一批日收益算出的风险指标：95% 日 VaR / CVaR 以正数表示损失幅度，
+  // 夏普比率无风险利率 rf=0、年化用 √365（加密 7×24 交易，与波动率同口径）。
+  var95: number;
+  cvar95: number;
+  sharpe: number;
 };
 
 // 压力测试的因子敏感度：组合日收益对因子日收益的 OLS 回归斜率 β。
@@ -230,6 +235,17 @@ export default function RiskPage() {
         if (dd > maxDD) maxDD = dd;
       }
       const worstDay = Math.min(...daily) * 100;
+      // 95% 日 VaR / CVaR（历史法）：日收益升序，第 5% 分位（经验分位，
+      // 索引 ceil(0.05·n)-1）为 VaR 阈值；CVaR 为差于该阈值的收益均值，
+      // 均以正数表示损失幅度。夏普比率：日均收益 ÷ 日波动率 × √365，
+      // 无风险利率 rf=0；波动率与年化波动率同口径（总体方差 ÷n）。
+      const sorted = [...daily].sort((a, b) => a - b);
+      const varIdx = Math.max(0, Math.ceil(0.05 * sorted.length) - 1);
+      const varThreshold = sorted[varIdx];
+      const tail = sorted.filter((r) => r <= varThreshold);
+      const var95 = -varThreshold * 100;
+      const cvar95 = -(tail.reduce((a, b) => a + b, 0) / tail.length) * 100;
+      const sharpe = variance > 0 ? (mean / Math.sqrt(variance)) * Math.sqrt(365) : 0;
       setResult({
         totalReturn,
         volatility,
@@ -237,6 +253,9 @@ export default function RiskPage() {
         endValue: values[values.length - 1],
         worstDay,
         days: n,
+        var95,
+        cvar95,
+        sharpe,
       });
       // 压力测试因子 β 的缓存：各标的共有的交易日 + 对齐的收盘价 + 因子历史。
       // 回测本身已完成，这里失败不影响回测结果。
@@ -327,6 +346,18 @@ export default function RiskPage() {
             <div className="card"><div className="metric-label">{t("risk.maxDD")}</div><div className="metric-value negative">{result.maxDrawdown.toFixed(2)}%</div></div>
             <div className="card"><div className="metric-label">{t("risk.endValue")}</div><div className="metric-value">{result.endValue.toFixed(2)}</div></div>
           </div>
+        ) : null}
+        {result ? (
+          <div className="grid grid-3" style={{ marginTop: 14 }}>
+            <div className="card"><div className="metric-label">{t("risk.var95")}</div><div className="metric-value negative">{result.var95.toFixed(2)}%</div></div>
+            <div className="card"><div className="metric-label">{t("risk.cvar95")}</div><div className="metric-value negative">{result.cvar95.toFixed(2)}%</div></div>
+            <div className="card"><div className="metric-label">{t("risk.sharpe")}</div><div className={`metric-value ${result.sharpe >= 0 ? "positive" : "negative"}`}>{result.sharpe.toFixed(2)}</div></div>
+          </div>
+        ) : null}
+        {result ? (
+          <p className="muted" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.8 }}>
+            {t("risk.metricsNote")}
+          </p>
         ) : null}
         {result ? (
           <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>
