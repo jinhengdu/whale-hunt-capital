@@ -84,12 +84,49 @@ create table if not exists public.reports (
     check (visibility in ('public', 'internal')),
   author_member_id uuid references public.members(id) on delete set null,
   event_date date,
+  sources jsonb not null default '[]'::jsonb,
+  applicable_assets text[] not null default '{}',
+  research_period text,
+  deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 create index if not exists reports_kind_created_idx on public.reports (kind, created_at desc);
 create index if not exists reports_visibility_created_idx on public.reports (visibility, created_at desc);
 alter table public.reports enable row level security;
+
+-- 0017 报告版本历史：每次创建/修改后留档一份完整快照（version_no 自增）。
+create table if not exists public.report_versions (
+  id uuid primary key default gen_random_uuid(),
+  report_id uuid not null references public.reports(id) on delete cascade,
+  version_no int not null,
+  kind text not null,
+  title text not null,
+  body text not null default '',
+  sources jsonb not null default '[]'::jsonb,
+  applicable_assets text[] not null default '{}',
+  research_period text,
+  visibility text not null,
+  event_date date,
+  changed_by uuid references public.members(id) on delete set null,
+  changed_at timestamptz not null default now(),
+  change_note text,
+  unique (report_id, version_no)
+);
+create index if not exists report_versions_report_idx on public.report_versions (report_id, version_no desc);
+alter table public.report_versions enable row level security;
+
+-- 0017 报告审计日志：创建 / 修改 / 删除（软删除）/ 恢复的操作记录。
+create table if not exists public.report_audit_log (
+  id uuid primary key default gen_random_uuid(),
+  report_id uuid not null references public.reports(id) on delete cascade,
+  action text not null check (action in ('create', 'update', 'delete', 'restore')),
+  actor_member_id uuid references public.members(id) on delete set null,
+  detail jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists report_audit_log_report_idx on public.report_audit_log (report_id, created_at desc);
+alter table public.report_audit_log enable row level security;
 
 -- 0010 观点验证
 create table if not exists public.predictions (

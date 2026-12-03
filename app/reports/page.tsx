@@ -3,10 +3,14 @@
 import { useEffect, useState } from "react";
 import { useMe } from "@/components/market-sections";
 import { useLanguage, type DictKey } from "@/lib/i18n";
+import { exportReportHtml } from "@/lib/report-export";
+import ReportShareButtons from "@/components/report-share";
 
 // 研究报告：Supabase reports 表。公开（public）对所有人可见；
 // 仅登录可见（internal）仅内部研究账号可见；撰写/编辑仅限内部研究账号。
-// 每篇可导出排版好的 HTML 文件下载（浏览器打印可另存为 PDF）。
+// 每篇可导出排版好的 HTML 文件下载（浏览器打印可另存为 PDF），也可复制链接分享。
+// 2026-12-03 v2.4.2：新增来源引用 / 适用资产 / 研究期限；删除改为软删除；
+// 每次修改留档版本快照与审计记录（内部账号可在展开视图查看修改历史）。
 const KINDS: { id: string; key: DictKey }[] = [
   { id: "all", key: "reports.kindAll" },
   { id: "daily", key: "reports.kindDaily" },
@@ -19,6 +23,8 @@ const KINDS: { id: string; key: DictKey }[] = [
   { id: "macro", key: "reports.kindMacro" },
 ];
 
+type Source = { title: string; url: string };
+
 type Report = {
   id: string;
   kind: string;
@@ -28,21 +34,38 @@ type Report = {
   event_date: string | null;
   created_at: string;
   updated_at: string;
+  sources: Source[];
+  applicable_assets: string[];
+  research_period: string | null;
 };
 
-function exportHtml(r: Report, kindLabel: string) {
-  const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(r.title)} - 猎鲸资本研究报告</title><style>body{font-family:"Noto Sans SC",sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#111;line-height:1.9}h1{font-size:26px;border-bottom:2px solid #d6b46a;padding-bottom:12px}.meta{color:#666;font-size:13px;margin:12px 0 24px}pre{white-space:pre-wrap;font:inherit}.foot{margin-top:40px;border-top:1px solid #ddd;padding-top:12px;color:#888;font-size:12px}</style></head><body><h1>${escapeHtml(r.title)}</h1><div class="meta">猎鲸资本 WHALE HUNT CAPITAL · ${kindLabel} · ${r.event_date ?? r.created_at.slice(0, 10)} · 仅供信息与教育用途，不构成投资建议</div><pre>${escapeHtml(r.body)}</pre><div class="foot">猎鲸资本 · 捕捉概率，驾驭风险。</div></body></html>`;
-  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `WHC-${r.kind}-${r.event_date ?? r.created_at.slice(0, 10)}-${r.title}.html`;
-  a.click();
-  URL.revokeObjectURL(url);
+type Version = {
+  id: string;
+  version_no: number;
+  title: string;
+  body: string;
+  change_note: string | null;
+  changed_at: string;
+};
+
+// 表单里的来源：每行一条，格式「标题|链接」。
+function parseSourcesText(text: string): Source[] | null {
+  const out: Source[] = [];
+  for (const line of text.split("\n")) {
+    const s = line.trim();
+    if (!s) continue;
+    const i = s.indexOf("|");
+    if (i <= 0) return null;
+    const title = s.slice(0, i).trim();
+    const url = s.slice(i + 1).trim();
+    if (!title || !/^https?:\/\/\S+$/.test(url)) return null;
+    out.push({ title, url });
+  }
+  return out;
 }
 
-function escapeHtml(s: string) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function sourcesToText(sources: Source[]): string {
+  return (Array.isArray(sources) ? sources : []).map((s) => `${s.title}|${s.url}`).join("\n");
 }
 
 export default function ReportsPage() {
@@ -59,7 +82,12 @@ export default function ReportsPage() {
   const [rkind, setRkind] = useState("daily");
   const [visibility, setVisibility] = useState("public");
   const [eventDate, setEventDate] = useState("");
+  const [sourcesText, setSourcesText] = useState("");
+  const [assetsText, setAssetsText] = useState("");
+  const [periodText, setPeriodText] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
 
   const load = async () => {
     try {
@@ -79,12 +107,32 @@ export default function ReportsPage() {
     return k ? t(k.key) : id;
   };
   const shown = kind === "all" ? items : items.filter((x) => x.kind === kind);
+  const toggleOpen = async (r: Report) => {
+    const next = openId === r.id ? null : r.id;
+    setOpenId(next);
+    setVersions([]);
+    if (next && isInternal) {
+      setVersionsLoading(true);
+      try {
+        const res = await fetch(`/api/reports?id=${encodeURIComponent(r.id)}&versions=1`);
+        const d = await res.json();
+        setVersions(Array.isArray(d?.items) ? d.items : []);
+      } catch {
+        setVersions([]);
+      } finally {
+        setVersionsLoading(false);
+      }
+    }
+  };
   const startEdit = (r: Report) => {
     setTitle(r.title);
     setBody(r.body);
     setRkind(r.kind);
     setVisibility(r.visibility);
     setEventDate(r.event_date ?? "");
+    setSourcesText(sourcesToText(r.sources));
+    setAssetsText((Array.isArray(r.applicable_assets) ? r.applicable_assets : []).join(", "));
+    setPeriodText(r.research_period ?? "");
     setEditingId(r.id);
     setMsg("");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -95,6 +143,9 @@ export default function ReportsPage() {
     setRkind("daily");
     setVisibility("public");
     setEventDate("");
+    setSourcesText("");
+    setAssetsText("");
+    setPeriodText("");
     setEditingId(null);
     setMsg("");
   };
@@ -103,6 +154,15 @@ export default function ReportsPage() {
       setMsg(t("reports.titleRequired"));
       return;
     }
+    const sources = parseSourcesText(sourcesText);
+    if (sources === null) {
+      setMsg(t("reports.sourcesInvalid"));
+      return;
+    }
+    const applicable_assets = assetsText
+      .split(/[,，、]/)
+      .map((x) => x.trim())
+      .filter(Boolean);
     const r = await fetch("/api/reports", {
       method: editingId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
@@ -113,6 +173,9 @@ export default function ReportsPage() {
         body,
         visibility,
         event_date: eventDate || null,
+        sources,
+        applicable_assets,
+        research_period: periodText.trim() || null,
       }),
     });
     const d = await r.json().catch(() => ({}));
@@ -167,6 +230,28 @@ export default function ReportsPage() {
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
           <label className="label">{t("reports.eventDate")}</label>
           <input className="input" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+          <label className="label">{t("reports.assets")}</label>
+          <input
+            className="input"
+            value={assetsText}
+            onChange={(e) => setAssetsText(e.target.value)}
+            placeholder={t("reports.assetsPh")}
+          />
+          <label className="label">{t("reports.period")}</label>
+          <input
+            className="input"
+            value={periodText}
+            onChange={(e) => setPeriodText(e.target.value)}
+            placeholder={t("reports.periodPh")}
+          />
+          <label className="label">{t("reports.sources")}</label>
+          <textarea
+            className="input"
+            style={{ minHeight: 80, resize: "vertical", fontFamily: "inherit", lineHeight: 1.8 }}
+            value={sourcesText}
+            onChange={(e) => setSourcesText(e.target.value)}
+            placeholder={t("reports.sourcesPh")}
+          />
           <label className="label">{t("reports.bodyLabel")}</label>
           <textarea
             className="input"
@@ -206,12 +291,35 @@ export default function ReportsPage() {
                 <div className="muted" style={{ fontSize: 12 }}>
                   {r.event_date ? `${t("reports.eventDateLabel")} ${r.event_date} · ` : ""}{t("reports.publishedAt")} {new Date(r.created_at).toLocaleString(timeLocale, { hour12: false })}
                 </div>
+                {Array.isArray(r.applicable_assets) && r.applicable_assets.length > 0 ? (
+                  <div style={{ fontSize: 12, marginTop: 6 }}>
+                    {r.applicable_assets.map((a) => (
+                      <span key={a} className="tag" style={{ marginRight: 6 }}>
+                        {a}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {r.research_period ? (
+                  <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                    {t("reports.period")}：{r.research_period}
+                  </div>
+                ) : null}
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
-                <button type="button" className="auth-tab" onClick={() => setOpenId(openId === r.id ? null : r.id)}>
+                <button type="button" className="auth-tab" onClick={() => toggleOpen(r)}>
                   {openId === r.id ? t("reports.collapse") : t("reports.read")}
                 </button>
-                <button type="button" className="auth-tab" onClick={() => exportHtml(r, kindLabel(r.kind))}>{t("reports.export")}</button>
+                <ReportShareButtons
+                  id={r.id}
+                  title={r.title}
+                  copiedText={t("reports.copied")}
+                  copyFailText={t("reports.copyFail")}
+                  copyLabel={t("reports.copyLink")}
+                  xLabel={t("reports.shareX")}
+                  weiboLabel={t("reports.shareWeibo")}
+                />
+                <button type="button" className="auth-tab" onClick={() => exportReportHtml(r, kindLabel(r.kind))}>{t("reports.export")}</button>
                 {isInternal ? (
                   <>
                     <button type="button" className="auth-tab" onClick={() => startEdit(r)}>{t("reports.editBtn")}</button>
@@ -221,7 +329,50 @@ export default function ReportsPage() {
               </div>
             </div>
             {openId === r.id ? (
-              <div style={{ marginTop: 14, whiteSpace: "pre-wrap", lineHeight: 1.9, fontSize: 14 }}>{r.body}</div>
+              <div style={{ marginTop: 14 }}>
+                <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.9, fontSize: 14 }}>{r.body}</div>
+                <div style={{ marginTop: 18 }}>
+                  <h4 style={{ fontSize: 15, margin: "0 0 8px" }}>{t("reports.sources")}</h4>
+                  {Array.isArray(r.sources) && r.sources.length > 0 ? (
+                    <ol style={{ fontSize: 14, lineHeight: 2, margin: 0 }}>
+                      {r.sources.map((s) => (
+                        <li key={s.url}>
+                          <a href={s.url} target="_blank" rel="noopener noreferrer">
+                            {s.title}
+                          </a>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="muted" style={{ fontSize: 13 }}>
+                      {t("reports.noSources")}
+                    </p>
+                  )}
+                </div>
+                {isInternal ? (
+                  <div style={{ marginTop: 18 }}>
+                    <h4 style={{ fontSize: 15, margin: "0 0 8px" }}>{t("reports.history")}</h4>
+                    {versionsLoading ? (
+                      <p className="muted" style={{ fontSize: 13 }}>
+                        {t("reports.loading")}
+                      </p>
+                    ) : versions.length === 0 ? (
+                      <p className="muted" style={{ fontSize: 13 }}>
+                        {t("reports.noHistory")}
+                      </p>
+                    ) : (
+                      <ol style={{ fontSize: 13, lineHeight: 1.9, margin: 0 }}>
+                        {versions.map((v) => (
+                          <li key={v.id}>
+                            {t("reports.version")} {v.version_no} · {new Date(v.changed_at).toLocaleString(timeLocale, { hour12: false })}
+                            {v.change_note ? ` · ${v.change_note}` : ""}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ))
