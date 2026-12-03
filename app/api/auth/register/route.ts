@@ -24,8 +24,8 @@ export async function POST(req: Request) {
   if (!/^\S{2,20}$/.test(username)) {
     return NextResponse.json({ error: "用户名为 2–20 个字符，不能含空格" }, { status: 400 });
   }
-  if (password.length < 8) {
-    return NextResponse.json({ error: "登录密码至少 8 位" }, { status: 400 });
+  if (password.length < 8 || password.length > 128) {
+    return NextResponse.json({ error: "登录密码为 8–128 位" }, { status: 400 });
   }
   if (!/^\d{6}$/.test(code)) {
     return NextResponse.json({ error: "请输入 6 位验证码" }, { status: 400 });

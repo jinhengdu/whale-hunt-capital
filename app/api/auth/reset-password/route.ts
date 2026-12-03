@@ -16,8 +16,8 @@ export async function POST(req: Request) {
   if (!/^\d{6}$/.test(code)) {
     return NextResponse.json({ error: "请输入 6 位验证码" }, { status: 400 });
   }
-  if (newPassword.length < 8) {
-    return NextResponse.json({ error: "新密码至少 8 位" }, { status: 400 });
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    return NextResponse.json({ error: "新密码为 8–128 位" }, { status: 400 });
   }
   try {
     const db = getSupabaseAdmin();

@@ -38,6 +38,18 @@ export async function POST(req: Request) {
     const subject = String(b?.subject ?? "").trim();
     const judgment = String(b?.judgment ?? "").trim();
     if (!subject || !judgment) return NextResponse.json({ error: "主题与判断必填" }, { status: 400 });
+    if (subject.length > 200) {
+      return NextResponse.json({ error: "主题最多 200 字" }, { status: 400 });
+    }
+    if (judgment.length > 2000) {
+      return NextResponse.json({ error: "判断最多 2000 字" }, { status: 400 });
+    }
+    const horizon = String(b?.horizon ?? "");
+    const target_range = String(b?.target_range ?? "");
+    const invalidation = String(b?.invalidation ?? "");
+    if (horizon.length > 200 || target_range.length > 200 || invalidation.length > 500) {
+      return NextResponse.json({ error: "字段过长" }, { status: 400 });
+    }
     const probability = Number(b?.probability);
     if (!Number.isFinite(probability) || probability < 0 || probability > 100) {
       return NextResponse.json({ error: "概率须在 0–100 之间" }, { status: 400 });
@@ -48,9 +60,9 @@ export async function POST(req: Request) {
       .insert({
         subject,
         judgment,
-        horizon: String(b?.horizon ?? ""),
-        target_range: String(b?.target_range ?? ""),
-        invalidation: String(b?.invalidation ?? ""),
+        horizon,
+        target_range,
+        invalidation,
         probability,
         result: "pending",
       })

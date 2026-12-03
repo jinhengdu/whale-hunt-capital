@@ -15,6 +15,12 @@ export async function POST(req: Request) {
     const prediction_id = String(b?.prediction_id ?? "");
     const note = String(b?.note ?? "").trim();
     if (!prediction_id || !note) return NextResponse.json({ error: "参数不正确" }, { status: 400 });
+    if (prediction_id.length > 100) {
+      return NextResponse.json({ error: "参数不正确" }, { status: 400 });
+    }
+    if (note.length > 5000) {
+      return NextResponse.json({ error: "修正说明最多 5000 字" }, { status: 400 });
+    }
     const db = getSupabaseAdmin();
     const { error } = await db.from("prediction_corrections").insert({ prediction_id, note });
     if (error) throw error;

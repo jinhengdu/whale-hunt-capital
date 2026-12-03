@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { normalizeEmail, isValidEmail } from "@/lib/auth";
+import { getClientIp, consumeWindowLimit } from "@/lib/rate-limit";
 
 const RESEND_INTERVAL_MS = 60 * 1000; // 同一邮箱 60 秒限发一次
+const IP_HOURLY_MAX = 20; // 同一 IP 每小时最多请求 20 次验证码（防批量刷队列）
 
 // 请求验证码：注册或重置密码。先查已注册邮箱（注册用途下已注册直接拒绝，不发码；
 // 重置用途下未注册邮箱直接拒绝）。网站不再自己经 SMTP 发验证码：只把请求排进
@@ -15,6 +17,15 @@ export async function POST(req: Request) {
   const purpose = body?.purpose === "reset" ? "reset" : "register";
   if (!isValidEmail(email)) {
     return NextResponse.json({ error: "邮箱格式不正确" }, { status: 400 });
+  }
+  // 同一 IP 每小时限流（在 60 秒/邮箱限频之外，防用大量邮箱刷队列）。
+  const ipLockedSec = await consumeWindowLimit(
+    `request-code:ip:${getClientIp(req)}`,
+    IP_HOURLY_MAX,
+    60 * 60 * 1000,
+  );
+  if (ipLockedSec > 0) {
+    return NextResponse.json({ error: "请求过于频繁，请稍后再试" }, { status: 429 });
   }
   try {
     const db = getSupabaseAdmin();

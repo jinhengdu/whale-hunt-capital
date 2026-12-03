@@ -151,3 +151,13 @@ create table if not exists public.code_requests (
 create index if not exists code_requests_status_created_idx
   on public.code_requests (status, created_at);
 alter table public.code_requests enable row level security;
+
+-- 0013 登录与高频接口限流表（持久化计数；未执行本段时限流代码自动放行）。
+create table if not exists public.auth_rate_limits (
+  key text primary key,
+  attempts integer not null default 0,
+  locked_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.auth_rate_limits enable row level security;
+grant select, insert, update, delete on table public.auth_rate_limits to service_role;

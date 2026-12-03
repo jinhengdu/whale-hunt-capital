@@ -5,6 +5,8 @@ import { getSessionUser } from "@/lib/auth";
 // 个人自选：登录用户把 crypto / 美股科技股 / A 股标的加星收藏。
 // 只读自己名下的记录；market 取值 crypto | usstocks | ashares。
 const MARKETS = new Set(["crypto", "usstocks", "ashares"]);
+const SYMBOL_RE = /^[A-Z0-9._-]{1,20}$/;
+const WATCHLIST_MAX = 200; // 每人自选上限
 
 export async function GET() {
   try {
@@ -30,7 +32,7 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => ({}));
     const symbol = String(body?.symbol ?? "").trim().toUpperCase();
     const market = String(body?.market ?? "").trim();
-    if (!symbol || !MARKETS.has(market)) {
+    if (!symbol || !SYMBOL_RE.test(symbol) || !MARKETS.has(market)) {
       return NextResponse.json({ error: "参数不正确" }, { status: 400 });
     }
     const db = getSupabaseAdmin();
@@ -42,6 +44,13 @@ export async function POST(req: Request) {
       .eq("market", market)
       .maybeSingle();
     if (existing) return NextResponse.json({ ok: true, exists: true });
+    const { count } = await db
+      .from("watchlist")
+      .select("id", { count: "exact", head: true })
+      .eq("member_id", user.id);
+    if ((count ?? 0) >= WATCHLIST_MAX) {
+      return NextResponse.json({ error: `自选最多 ${WATCHLIST_MAX} 个` }, { status: 400 });
+    }
     const { error } = await db.from("watchlist").insert({ member_id: user.id, symbol, market });
     if (error) throw error;
     return NextResponse.json({ ok: true });
@@ -57,7 +66,7 @@ export async function DELETE(req: Request) {
     const body = await req.json().catch(() => ({}));
     const symbol = String(body?.symbol ?? "").trim().toUpperCase();
     const market = String(body?.market ?? "").trim();
-    if (!symbol || !MARKETS.has(market)) {
+    if (!symbol || !SYMBOL_RE.test(symbol) || !MARKETS.has(market)) {
       return NextResponse.json({ error: "参数不正确" }, { status: 400 });
     }
     const db = getSupabaseAdmin();

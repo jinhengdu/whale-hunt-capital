@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     const b = await req.json().catch(() => ({}));
     const id = String(b?.id ?? "");
     const outcome = String(b?.outcome ?? "");
-    if (!id || !["correct", "wrong", "pending"].includes(outcome)) {
+    if (!id || id.length > 100 || !["correct", "wrong", "pending"].includes(outcome)) {
       return NextResponse.json({ error: "参数不正确" }, { status: 400 });
     }
     const db = getSupabaseAdmin();
