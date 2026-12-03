@@ -2,17 +2,17 @@ import { NextResponse} from "next/server";
 
 export const revalidate = 0;
 
-// 市场新闻：新浪财经 + 东方财富（中国）+ CNBC / BBC / MarketWatch 全球 RSS
+// 市场新闻：东方财富（中国）+ CNBC / BBC / MarketWatch 全球 RSS
 // + NewsAPI 全球头条（路透、美联社、彭博等聚合源）。全部按发布时间混排，
 // 不按来源分区；每条标清原始发布方、发布时间与本系统抓取时间。
 //
-// 去重：先按发布时间升序，同一标题只保留最早发布的那条（"最早发布优先"，
-// 不是"新浪优先"），再按时间倒序展示。
+// 去重：先按发布时间升序，同一标题只保留最早发布的那条（"最早发布优先"），
+// 再按时间倒序展示。
 // 新鲜度：只保留 48 小时内的新闻（FRESH_HOURS），旧闻直接丢弃；时间无法
 // 解析的条目直接丢弃，不拿抓取时间冒充发布时间。
 // 降级：任一源失败只影响该源，其他源正常返回；全部源失败才返回 502。
 // NewsAPI 免费版每天 100 次：服务端内存缓存 60 分钟（NEWSAPI_TTL_MS），
-// 额度耗尽（429）后 6 小时内不再调用，自动降级到 RSS + 新浪/东财。
+// 额度耗尽（429）后 6 小时内不再调用，自动降级到 RSS + 东财。
 // 不需要 NewsAPI Key 也能跑（无 Key 时跳过该源）；Key 只在服务端
 // process.env 读取，绝不进前端、不写代码、不写日志。
 type Item = {
@@ -45,41 +45,6 @@ return "市场综合";
 
 function normTitle(t: string): string {
 return t.replace(/[\s　·•\-—_.,;:!?'"“”‘’()（）[\]]+/g, "").toLowerCase();
-}
-
-async function fetchSina(): Promise<Item[]> {
-const fetchedAt = new Date().toISOString();
-try {
-const r = await fetch("https://feed.sina.com.cn/api/roll/get?pageid=153&lid=2511&num=40&page=1", {
-cache: "no-store",
-signal: AbortSignal.timeout(10000),
-headers: { "User-Agent": "Mozilla/5.0"},
-});
-if (!r.ok) return [];
-const d = await r.json();
-const arr = d?.result?.data;
-if (!Array.isArray(arr)) return [];
-const out: Item[] = [];
-for (const x of arr as { title?: string; url?: string; ctime?: number | string; time?: string}[]) {
-if (!x?.title ||!x?.url) continue;
-// ctime 是字符串秒级时间戳（如 "1760757032"），也可能是数字；
-// 时间无法解析的条目直接丢弃，不拿抓取时间冒充发布时间。
-const sec = typeof x.ctime === "number"? x.ctime: Number(x.ctime);
-const ts = Number.isFinite(sec) && sec > 0? sec * 1000: Date.parse(x.time?? "");
-if (!Number.isFinite(ts) || ts <= 0) continue;
-out.push({
-title: x.title,
-url: x.url,
-time: new Date(ts).toISOString(),
-fetchedAt,
-source: "新浪财经",
-category: classify(x.title),
-});
-}
-return out;
-} catch {
-return [];
-}
 }
 
 async function fetchEastmoney(): Promise<Item[]> {
@@ -189,7 +154,7 @@ return [];
 // 额度控制：服务端内存缓存 60 分钟（NEWSAPI_TTL_MS）——CDN 120 秒缓存下
 // 本接口每 120 秒最多打一次源站，但 NewsAPI 只在缓存过期时才调，
 // 每实例每天最多 24 次；多实例也远低于 100 次上限。
-// 429（额度耗尽）后 6 小时内不再调用，自动降级到 RSS + 新浪/东财。
+// 429（额度耗尽）后 6 小时内不再调用，自动降级到 RSS + 东财。
 const NEWSAPI_TTL_MS = 60 * 60 * 1000;
 const NEWSAPI_BLOCK_MS = 6 * 60 * 60 * 1000;
 let newsApiCache: { items: Item[]; at: number} | null = null;
@@ -244,19 +209,16 @@ export async function GET() {
 const withTimeout = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
 Promise.race([p, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 const results = await Promise.all([
-withTimeout(fetchSina(), 6000, [] as Item[]),
 withTimeout(fetchEastmoney(), 6000, [] as Item[]),
 withTimeout(fetchRss("https://www.cnbc.com/id/10000664/device/rss/rss.html", "CNBC"), 6000, [] as Item[]),
 withTimeout(fetchRss("https://feeds.bbci.co.uk/news/business/rss.xml", "BBC"), 6000, [] as Item[]),
 withTimeout(fetchRss("https://feeds.content.dowjones.io/public/rss/mw_topstories", "MarketWatch"), 6000, [] as Item[]),
 withTimeout(fetchNewsApi(), 8000, [] as Item[]),
 ]);
-const sourceNames = ["新浪财经", "东方财富", "CNBC", "BBC", "MarketWatch", "NewsAPI"];
+const sourceNames = ["东方财富", "CNBC", "BBC", "MarketWatch", "NewsAPI"];
 const perSource: Item[][] = results;
 
 // 新鲜度：只保留 48 小时内；发布时间比现在超前 1 小时以上视为异常，丢弃。
-// （实测 2026-12-03：新浪滚动接口返回的全是 2024–2025 年旧闻，最新一条
-// 是 2025-10-18，全部被新鲜度窗口过滤——该源当前无新鲜内容，靠东财兜底。）
 const now = Date.now();
 const isFresh = (x: Item) => {
 const ts = Date.parse(x.time);

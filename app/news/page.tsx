@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage, type DictKey } from "@/lib/i18n";
 
-// 市场新闻：新浪财经滚动新闻 + 东方财富快讯，合并去重、时间倒序。
+// 市场新闻：东方财富快讯 + CNBC / BBC / MarketWatch 全球 RSS + NewsAPI，合并去重、时间倒序。
 // 约每 3 分钟刷新；源不可达时显示诚实空态。
 const CATS: { id: string; key: DictKey }[] = [
   { id: "全部", key: "news.catAll" },
