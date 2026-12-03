@@ -32,9 +32,26 @@ async function fetchOne(it: (typeof ITEMS)[number]): Promise<Item | null> {
     );
     if (!r.ok) return null;
     const d = await r.json();
-    const meta = d?.chart?.result?.[0]?.meta;
-    const price = meta?.regularMarketPrice;
-    const prev = meta?.chartPreviousClose;
+    const result = d?.chart?.result?.[0];
+    if (!result) return null;
+    const timestamps: number[] = Array.isArray(result.timestamp) ? result.timestamp : [];
+    const q = result?.indicators?.quote?.[0] ?? {};
+    const closes: (number | null)[] = Array.isArray(q.close) ? q.close : [];
+    const opens: (number | null)[] = Array.isArray(q.open) ? q.open : [];
+    // 注意：Yahoo 的 chartPreviousClose 是区间开始前的收盘价（不是昨日收盘），
+    // 不能直接用；现价/昨收一律从最后两根日线取，与详情页口径一致。
+    const bars: { close: number; open: number }[] = [];
+    for (let i = 0; i < timestamps.length; i++) {
+      const close = closes[i];
+      if (typeof close !== "number" || !Number.isFinite(close)) continue;
+      const o = opens[i];
+      bars.push({ close, open: typeof o === "number" ? o : close });
+    }
+    if (bars.length === 0) return null;
+    const last = bars[bars.length - 1];
+    const prevBar = bars.length > 1 ? bars[bars.length - 2] : null;
+    const price = last.close;
+    const prev = prevBar?.close ?? last.open;
     if (typeof price !== "number" || typeof prev !== "number" || !prev) return null;
     return {
       id: it.id,
