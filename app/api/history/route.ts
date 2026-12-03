@@ -13,6 +13,7 @@ import {
   roundPrice,
   type MarketStatus,
 } from "@/lib/market/normalize";
+import { fetchTencentQuote } from "@/lib/market/tencent";
 
 export const revalidate = 0;
 
@@ -226,9 +227,29 @@ export async function GET(req: Request) {
   // 不能直接用；现价/昨收/今开/最高/最低一律从最后两根日线取，保证口径一致。
   // 精度统一（P0-3）：现价/昨收取整到 2 位小数后算涨跌，与 /api/overview 口径一致。
   const price = roundPrice(last.close);
-  const prevClose = roundPrice(prevBar?.close ?? last.open);
-  const change = roundPrice(price - prevClose);
-  const changePercent = prevClose ? roundPct(((price - prevClose) / prevClose) * 100) : 0;
+  // 昨收：只有上一根真实日线才能算。雅虎对 399006.SZ（创业板指）、000300.SS
+  // （沪深300）只返回 1 根日线（任何 range 都一样），此时没有上一根日线——
+  // 绝不能拿当日开盘价冒充昨收（会把 -0.8% 算成 0%）。A 股品种从腾讯补全昨收
+  // （与 /api/ashares v2.4.8 同口径，字段布局见 lib/market/tencent.ts）；
+  // 腾讯也拿不到时 prevClose/change/changePercent 一律置 null，前端显示 —，
+  // 绝不编造。非 A 股品种只有 1 根日线时（暂未发现）同样置 null。
+  let prevClose: number | null = null;
+  let change: number | null = null;
+  let changePercent: number | null = null;
+  let prevCloseFromTencent = false;
+  if (prevBar) {
+    prevClose = roundPrice(prevBar.close);
+    change = roundPrice(price - prevClose);
+    changePercent = prevClose ? roundPct(((price - prevClose) / prevClose) * 100) : 0;
+  } else if (inst.kind === "ashares") {
+    const tx = await fetchTencentQuote(inst.slug);
+    if (tx && tx.prevClose > 0) {
+      prevClose = roundPrice(tx.prevClose);
+      change = roundPrice(price - prevClose);
+      changePercent = roundPct(((price - prevClose) / prevClose) * 100);
+      prevCloseFromTencent = true;
+    }
+  }
 
   // marketTime / status（P0-2 修订，v2.3.6）：
   // marketTime 必须是真实最后成交时间，禁止用合成时间冒充——
@@ -276,7 +297,8 @@ export async function GET(req: Request) {
       change,
       changePercent,
       change24h: changePercent,
-      source,
+      // 昨收由腾讯补全时如实披露（详情页页眉/页脚直接展示 source）。
+      source: prevCloseFromTencent ? `${source}（昨收由腾讯行情提供）` : source,
       marketTime,
       fetchedAt: fetchedAt.toISOString(),
       status,

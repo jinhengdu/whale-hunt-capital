@@ -47,13 +47,13 @@ type History = {
   name: string;
   currency: string;
   price: number;
-  change: number;
-  changePercent: number;
+  change: number | null;
+  changePercent: number | null;
   change24h?: number | null;
   open: number;
   high: number;
   low: number;
-  prevClose: number;
+  prevClose: number | null;
   volume: number | null;
   marketCap: number | null;
   rsi: number | null;
@@ -325,9 +325,14 @@ export default function InstrumentDetail() {
               <span style={{ fontSize: 40, fontWeight: 800, letterSpacing: "-0.02em" }}>
                 {cur}{fmt(data.price, priceDigits)}
               </span>
-              <span className={data.changePercent >= 0 ? "positive" : "negative"} style={{ fontSize: 18, fontWeight: 700 }}>
-                {data.changePercent >= 0 ? "+" : ""}{fmt(data.changePercent)}% ({data.change >= 0 ? "+" : ""}{cur}{fmt(data.change, priceDigits)})
-              </span>
+              {/* 涨跌幅缺省时（昨收拿不到，如单根日线且腾讯也补不上）显示 —，不拼出 "+—%" */}
+              {data.changePercent === null || data.change === null ? (
+                <span style={{ fontSize: 18, fontWeight: 700 }}>—</span>
+              ) : (
+                <span className={data.changePercent >= 0 ? "positive" : "negative"} style={{ fontSize: 18, fontWeight: 700 }}>
+                  {data.changePercent >= 0 ? "+" : ""}{fmt(data.changePercent)}% ({data.change >= 0 ? "+" : ""}{cur}{fmt(data.change, priceDigits)})
+                </span>
+              )}
               <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>{t("market.changeToday")}</span>
               {data.status ? <StatusTag status={data.status} /> : null}
             </div>
@@ -341,7 +346,7 @@ export default function InstrumentDetail() {
               {stat(t("detail.open"), `${cur}${fmt(data.open, priceDigits)}`)}
               {stat(t("detail.high"), `${cur}${fmt(data.high, priceDigits)}`)}
               {stat(t("detail.low"), `${cur}${fmt(data.low, priceDigits)}`)}
-              {stat(t("detail.prevClose"), `${cur}${fmt(data.prevClose, priceDigits)}`)}
+              {stat(t("detail.prevClose"), data.prevClose !== null ? `${cur}${fmt(data.prevClose, priceDigits)}` : "—")}
               {stat(t("detail.volume"), data.volume !== null ? fmt(data.volume, 0) : "—")}
               {stat(t("detail.marketCap"), data.marketCap !== null ? fmtBig(data.marketCap) : "—")}
               {stat(t("detail.rsi"), data.rsi !== null ? fmt(data.rsi, 1) : "—")}
