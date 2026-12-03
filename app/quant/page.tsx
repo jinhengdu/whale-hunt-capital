@@ -2,6 +2,28 @@
 
 import { useMemo, useState } from "react";
 import { useLanguage } from "@/lib/i18n";
+import { Histogram, LineChart } from "@/components/mini-chart";
+
+// mulberry32：可复现的伪随机数发生器（蒙特卡洛种子用）。
+// 同一字符串种子 → 同一随机数序列 → 同一模拟结果。
+function hashSeed(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 // 量化实验室：6 个纯前端计算工具。示例参数与结果说明均为教学演示，不代表真实策略表现。
 function Num({ label, value, setValue }: { label: string; value: string; setValue: (v: string) => void }) {
@@ -24,21 +46,42 @@ function ToolCard({ tag, title, children, note }: { tag: string; title: string; 
   );
 }
 
-// 1. 仓位与风险计算器（原有，保留）
+// 1. 仓位与风险计算器（原有，保留）——做多 / 做空双向：
+// 做多：止损在入场下方，数量 = 风险金额 ÷（入场 − 止损）；
+// 做空：止损在入场上方，数量 = 风险金额 ÷（止损 − 入场）。
 function PositionTool() {
   const { t } = useLanguage();
   const [capital, setCapital] = useState("10000");
   const [risk, setRisk] = useState("1");
   const [entry, setEntry] = useState("100");
   const [stop, setStop] = useState("98");
+  const [dir, setDir] = useState<"long" | "short">("long");
   const c = Number(capital) || 0;
   const r = Number(risk) || 0;
   const e = Number(entry) || 0;
   const s = Number(stop) || 0;
   const riskCash = (c * r) / 100;
-  const qty = e > s && s > 0 ? riskCash / (e - s) : 0;
+  const qty =
+    dir === "long"
+      ? e > s && s > 0
+        ? riskCash / (e - s)
+        : 0
+      : s > e && e > 0
+        ? riskCash / (s - e)
+        : 0;
   return (
     <ToolCard tag="POSITION SIZING" title={t("quant.tool1.title")} note={t("quant.tool1.note")}>
+      <div style={{ marginBottom: 4 }}>
+        <span className="label">{t("quant.tool1.dir")}</span>
+        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+          <button type="button" className={`auth-tab${dir === "long" ? " active" : ""}`} onClick={() => setDir("long")}>
+            {t("quant.tool1.long")}
+          </button>
+          <button type="button" className={`auth-tab${dir === "short" ? " active" : ""}`} onClick={() => setDir("short")}>
+            {t("quant.tool1.short")}
+          </button>
+        </div>
+      </div>
       <Num label={t("quant.tool1.capital")} value={capital} setValue={setCapital} />
       <Num label={t("quant.tool1.risk")} value={risk} setValue={setRisk} />
       <Num label={t("quant.tool1.entry")} value={entry} setValue={setEntry} />
@@ -101,13 +144,16 @@ function ProbabilityTool() {
   );
 }
 
-// 3. 蒙特卡洛模拟器：2000 条路径
+// 3. 蒙特卡洛模拟器：2000 条路径。
+// 带种子：同一组参数 + 同一种子 → 同一结果（mulberry32 + Box-Muller）。
+// 输入或种子改变时重新模拟（useMemo），不是"每次点击"——旧文案说法不准，已改。
 function MonteCarloTool() {
   const { t } = useLanguage();
   const [start, setStart] = useState("100");
   const [mu, setMu] = useState("8");
   const [sigma, setSigma] = useState("30");
   const [days, setDays] = useState("365");
+  const [seed, setSeed] = useState("42");
   const res = useMemo(() => {
     const s0 = Number(start) || 100;
     // 7×24 交易市场：一年按 365 天折算（不是股市的 252 个交易日）。
@@ -115,14 +161,15 @@ function MonteCarloTool() {
     const v = (Number(sigma) || 0) / 100 / Math.sqrt(365);
     const T = Math.max(1, Math.min(1260, Math.floor(Number(days) || 365)));
     const N = 2000;
+    const rng = mulberry32(hashSeed(seed.trim() === "" ? "42" : seed));
     const finals: number[] = [];
     let minFinal = Infinity;
     let maxFinal = -Infinity;
     for (let i = 0; i < N; i++) {
       let price = s0;
       for (let t = 0; t < T; t++) {
-        const u1 = Math.random() || 1e-9;
-        const u2 = Math.random();
+        const u1 = rng() || 1e-9;
+        const u2 = rng();
         const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
         price *= Math.exp(m - (v * v) / 2 + v * z);
       }
@@ -140,8 +187,9 @@ function MonteCarloTool() {
       below: below * 100,
       min: minFinal,
       max: maxFinal,
+      finals,
     };
-  }, [start, mu, sigma, days]);
+  }, [start, mu, sigma, days, seed]);
   return (
     <ToolCard
       tag="MONTE CARLO"
@@ -152,6 +200,19 @@ function MonteCarloTool() {
       <Num label={t("quant.tool3.mu")} value={mu} setValue={setMu} />
       <Num label={t("quant.tool3.sigma")} value={sigma} setValue={setSigma} />
       <Num label={t("quant.tool3.days")} value={days} setValue={setDays} />
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+        <div style={{ flex: 1 }}>
+          <Num label={t("quant.tool3.seed")} value={seed} setValue={setSeed} />
+        </div>
+        <button
+          type="button"
+          className="auth-tab"
+          style={{ marginBottom: 15, whiteSpace: "nowrap" }}
+          onClick={() => setSeed(String(Math.floor(Math.random() * 100000)))}
+        >
+          {t("quant.tool3.newSeed")}
+        </button>
+      </div>
       <div className="grid grid-2">
         <div><div className="label">{t("quant.tool3.p5")}</div><div className="result">{res.p5.toFixed(2)}</div></div>
         <div><div className="label">{t("quant.tool3.p50")}</div><div className="result">{res.p50.toFixed(2)}</div></div>
@@ -159,6 +220,10 @@ function MonteCarloTool() {
         <div><div className="label">{t("quant.tool3.below")}</div><div className="result">{res.below.toFixed(1)}%</div></div>
       </div>
       <p className="muted">{t("quant.tool3.range", { min: res.min.toFixed(2), max: res.max.toFixed(2) })}</p>
+      <div style={{ marginTop: 12 }}>
+        <div className="label">{t("quant.tool3.hist")}</div>
+        <Histogram values={res.finals} bins={20} height={180} />
+      </div>
     </ToolCard>
   );
 }
@@ -241,20 +306,23 @@ function DrawdownTool() {
       if (!Number.isFinite(v) || v < 0) invalid.push(`#${i + 1} “${tok}”`);
       else vals.push(v);
     });
-    if (vals.length < 2) return { invalid, res: null };
+    if (vals.length < 2) return { invalid, res: null, vals, underwater: null };
     let maxDD = 0;
     let ddStart = 0;
     let ddEnd = 0;
     let curPeak = vals[0];
     let curPeakIdx = 0;
-    for (let i = 1; i < vals.length; i++) {
+    // 水下曲线（相对前期高点的回撤，负数表示，0 为新高）：与最大回撤同一口径。
+    const underwater: number[] = [];
+    for (let i = 0; i < vals.length; i++) {
       if (vals[i] > curPeak) {
         curPeak = vals[i];
         curPeakIdx = i;
       }
       // 峰值为 0 时无法定义相对跌幅（从 0 起涨不算回撤），记为 0
       const dd = curPeak > 0 ? (curPeak - vals[i]) / curPeak : 0;
-      if (dd > maxDD) {
+      underwater.push(-dd * 100);
+      if (i > 0 && dd > maxDD) {
         maxDD = dd;
         ddStart = curPeakIdx;
         ddEnd = i;
@@ -262,9 +330,9 @@ function DrawdownTool() {
     }
     // 首个净值为 0 时区间总收益无定义（除以 0），显示为 —
     const total = vals[0] > 0 ? (vals[vals.length - 1] / vals[0] - 1) * 100 : null;
-    return { invalid, res: { maxDD: maxDD * 100, ddStart: ddStart + 1, ddEnd: ddEnd + 1, total, count: vals.length } };
+    return { invalid, res: { maxDD: maxDD * 100, ddStart: ddStart + 1, ddEnd: ddEnd + 1, total, count: vals.length }, vals, underwater };
   }, [text]);
-  const { invalid, res } = parsed;
+  const { invalid, res, vals, underwater } = parsed;
   return (
     <ToolCard
       tag="DRAWDOWN"
@@ -288,6 +356,16 @@ function DrawdownTool() {
         <p className="muted">
           {t("quant.tool6.where", { a: res.ddStart, b: res.ddEnd, n: res.count })}
         </p>
+      ) : null}
+      {res && underwater ? (
+        <div style={{ marginTop: 12 }}>
+          <div className="label">{t("quant.tool6.equityChart")}</div>
+          <LineChart values={vals} height={180} stroke="#48c79a" fill="#48c79a22" yFmt={(v) => v.toFixed(0)} />
+          <div className="label" style={{ marginTop: 10 }}>
+            {t("quant.tool6.ddChart")}
+          </div>
+          <LineChart values={underwater} height={140} stroke="#ed7777" fill="#ed777722" yFmt={(v) => `${v.toFixed(1)}%`} zeroLine />
+        </div>
       ) : null}
     </ToolCard>
   );

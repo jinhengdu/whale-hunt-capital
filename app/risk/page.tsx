@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage, type DictKey } from "@/lib/i18n";
+import { LineChart } from "@/components/mini-chart";
 
 // 风险管理：组合实验室（Binance 历史 K 线回测）+ 压力测试。
 // 全部为历史模拟，不代表未来表现。
@@ -19,7 +20,28 @@ type BacktestResult = {
   var95: number;
   cvar95: number;
   sharpe: number;
+  // 图表与协方差矩阵用：净值序列、对应日期、回测同一批日收益的协方差矩阵
+  //（总体协方差 ÷n，日收益化为 % 后算，单位 %²；dailyVol 为对角线平方根）。
+  values: number[];
+  dates: string[];
+  cov: { symbols: string[]; matrix: number[][]; dailyVol: number[] } | null;
 };
+
+// 总体协方差矩阵（÷n）：rets 为各标的日收益序列（单位自定，矩阵单位为该单位的平方）。
+// 与页面波动率同一口径（总体方差 ÷n），对称阵，对角线为各标的方差。
+function covMatrix(rets: number[][]): number[][] {
+  const m = rets.length;
+  if (m === 0) return [];
+  const n = rets[0].length;
+  const means = rets.map((r) => r.reduce((a, b) => a + b, 0) / n);
+  return rets.map((r, i) =>
+    rets.map((_, j) => {
+      let s = 0;
+      for (let k = 0; k < n; k++) s += (r[k] - means[i]) * (rets[j][k] - means[j]);
+      return s / n;
+    }),
+  );
+}
 
 // 压力测试的因子敏感度：组合日收益对因子日收益的 OLS 回归斜率 β。
 // 因子历史取 /api/history（Yahoo 日线：美元指数 DXY / 黄金 GC=F / 标普 500）。
@@ -162,6 +184,23 @@ export default function RiskPage() {
     .filter((n): n is number => typeof n === "number");
   const betaN = betaNs.length > 0 ? Math.min(...betaNs) : 0;
 
+  // 回撤曲线（水下曲线）：相对前期高点的回撤，负数表示，0 为新高；与最大回撤同一口径。
+  const drawdowns = useMemo(() => {
+    if (!result) return null;
+    let peak = result.values[0];
+    return result.values.map((v) => {
+      if (v > peak) peak = v;
+      return -((peak - v) / peak) * 100;
+    });
+  }, [result]);
+
+  // 波动率口径差异：本次日收益个数 n_ret = days - 1；样本方差 ÷(n-1) 相对总体方差 ÷n，
+  // 年化波动率高出 (√(n_ret/(n_ret-1)) - 1)。n_ret ≤ 1 时样本方差无定义，显示 —。
+  const volNotePct =
+    result && result.days > 2
+      ? ((Math.sqrt((result.days - 1) / (result.days - 2)) - 1) * 100).toFixed(2)
+      : null;
+
   const toggleSymbol = (sym: string) => {
     setWeights((prev) => {
       const next = { ...prev };
@@ -246,6 +285,21 @@ export default function RiskPage() {
       const var95 = -varThreshold * 100;
       const cvar95 = -(tail.reduce((a, b) => a + b, 0) / tail.length) * 100;
       const sharpe = variance > 0 ? (mean / Math.sqrt(variance)) * Math.sqrt(365) : 0;
+      // 协方差矩阵：回测同一批日收益（各标的前 n 根收盘价），总体协方差 ÷n，
+      // 日收益先化为 % 再算，矩阵单位 %²；对角线平方根即各标的日波动率（%）。
+      let cov: BacktestResult["cov"] = null;
+      try {
+        const retsPct = series.map((s) => {
+          const arr: number[] = [];
+          for (let i = 1; i < n; i++) arr.push((s.closes[i] / s.closes[i - 1] - 1) * 100);
+          return arr;
+        });
+        const matrix = covMatrix(retsPct);
+        const dailyVol = matrix.map((row, i) => Math.sqrt(Math.max(0, row[i])));
+        cov = { symbols: series.map((s) => s.sym), matrix, dailyVol };
+      } catch {
+        cov = null;
+      }
       setResult({
         totalReturn,
         volatility,
@@ -256,6 +310,9 @@ export default function RiskPage() {
         var95,
         cvar95,
         sharpe,
+        values,
+        dates: series[0].dates.slice(0, n),
+        cov,
       });
       // 压力测试因子 β 的缓存：各标的共有的交易日 + 对齐的收盘价 + 因子历史。
       // 回测本身已完成，这里失败不影响回测结果。
@@ -359,10 +416,82 @@ export default function RiskPage() {
             {t("risk.metricsNote")}
           </p>
         ) : null}
+        {result && volNotePct !== null ? (
+          <p className="muted" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.8 }}>
+            {t("risk.volNote", { n: result.days - 1, pct: volNotePct })}
+          </p>
+        ) : null}
         {result ? (
           <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>
             {t("risk.window", { n: result.days, w: result.worstDay.toFixed(2) })}
           </p>
+        ) : null}
+        {result ? (
+          <p className="muted" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.8 }}>
+            {t("risk.rebalanceNote")}
+          </p>
+        ) : null}
+        {result && result.values.length > 1 ? (
+          <div style={{ marginTop: 18 }}>
+            <div className="label">{t("risk.equityChart")}</div>
+            <LineChart
+              values={result.values}
+              height={200}
+              stroke="#48c79a"
+              fill="#48c79a22"
+              yFmt={(v) => v.toFixed(0)}
+              xLabels={[result.dates[0], result.dates[result.dates.length - 1]]}
+            />
+            {drawdowns ? (
+              <>
+                <div className="label" style={{ marginTop: 10 }}>
+                  {t("risk.drawdownChart")}
+                </div>
+                <LineChart
+                  values={drawdowns}
+                  height={140}
+                  stroke="#ed7777"
+                  fill="#ed777722"
+                  yFmt={(v) => `${v.toFixed(1)}%`}
+                  zeroLine
+                />
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        {result && result.cov ? (
+          <div style={{ marginTop: 18 }}>
+            <div className="label">{t("risk.covTitle")}</div>
+            <div style={{ overflowX: "auto", marginTop: 8 }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th></th>
+                    {result.cov.symbols.map((s) => (
+                      <th key={s}>{s.replace("USDT", "")}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.cov.symbols.map((rowSym, i) => (
+                    <tr key={rowSym}>
+                      <td>{rowSym.replace("USDT", "")}</td>
+                      {result.cov!.matrix[i].map((v, j) => (
+                        <td key={j} style={i === j ? { fontWeight: 700 } : undefined}>
+                          {v.toFixed(2)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="muted" style={{ fontSize: 12, marginTop: 8, lineHeight: 1.8 }}>
+              {t("risk.covNote", {
+                vols: result.cov.symbols.map((s, i) => `${s.replace("USDT", "")} ${result.cov!.dailyVol[i].toFixed(2)}%`).join("、"),
+              })}
+            </p>
+          </div>
         ) : null}
       </div>
 
