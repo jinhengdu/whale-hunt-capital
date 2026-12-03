@@ -168,11 +168,17 @@ function KellyTool() {
   const { t } = useLanguage();
   const [winRate, setWinRate] = useState("55");
   const [winLoss, setWinLoss] = useState("1.5");
+  // 硬上限 25%：单笔仓位不超过本金的 1/4（文案 quant.tool4.note 承诺的硬上限）。
+  // 半凯利/四分之一凯利按封顶后的全额凯利折算，保持 1 : 1/2 : 1/4 的比例。
+  const KELLY_CAP = 0.25;
   const res = useMemo(() => {
     const p = Math.max(0, Math.min(100, Number(winRate) || 0)) / 100;
     const b = Number(winLoss) || 0;
-    const f = b > 0 ? p - (1 - p) / b : 0;
-    return { full: f * 100, half: (f / 2) * 100, quarter: (f / 4) * 100 };
+    const raw = b > 0 ? p - (1 - p) / b : 0;
+    // 1e-9 容差：避免浮点误差让理论值恰好等于上限时（默认 p=55%、b=1.5 理论值正好 25%）误判为触及上限。
+    const capped = raw > KELLY_CAP + 1e-9;
+    const f = capped ? KELLY_CAP : raw;
+    return { full: f * 100, half: (f / 2) * 100, quarter: (f / 4) * 100, capped, raw: raw * 100 };
   }, [winRate, winLoss]);
   return (
     <ToolCard
@@ -187,7 +193,7 @@ function KellyTool() {
         <div><div className="label">{t("quant.tool4.half")}</div><div className="result">{res.half.toFixed(1)}%</div></div>
       </div>
       <p className="muted">
-        {t("quant.tool4.quarter")}{res.quarter.toFixed(1)}%{res.full <= 0 ? t("quant.tool4.nonPositive") : ""}
+        {t("quant.tool4.quarter")}{res.quarter.toFixed(1)}%{res.full <= 0 ? t("quant.tool4.nonPositive") : ""}{res.capped ? t("quant.tool4.capped", { raw: `${res.raw.toFixed(1)}%` }) : ""}
       </p>
     </ToolCard>
   );
