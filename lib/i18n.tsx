@@ -349,8 +349,10 @@ const zh = {
 
   // ---- 市场新闻 ----
   "news.title": "市场新闻",
-  "news.intro": "新浪财经滚动新闻与东方财富快讯合并去重、按时间倒序。约每 3 分钟刷新。",
+  "news.intro": "全球与中国财经新闻合并去重、按时间倒序，只保留 48 小时内的新闻。约每 3 分钟刷新。",
   "news.sources": "当前来源：",
+  "news.partial": "本轮暂无贡献的来源：",
+  "news.fetchedAt": "抓取于",
   "news.updatedAt": "更新于",
   "news.catAll": "全部",
   "news.catA": "A股",
@@ -907,8 +909,10 @@ const en: Record<DictKey, string> = {
 
   // ---- Market news ----
   "news.title": "Market News",
-  "news.intro": "Sina Finance rolling news and Eastmoney flash news, merged, deduplicated, newest first. Refreshes about every 3 minutes.",
+  "news.intro": "Global and Chinese financial news, merged, deduplicated, newest first — only news from the last 48 hours. Refreshes about every 3 minutes.",
   "news.sources": "Sources: ",
+  "news.partial": "Sources with no items this round: ",
+  "news.fetchedAt": "Fetched at",
   "news.updatedAt": "Updated at",
   "news.catAll": "All",
   "news.catA": "A-Shares",

@@ -15,7 +15,7 @@ const CATS: { id: string; key: DictKey }[] = [
   { id: "市场综合", key: "news.catGeneral" },
 ];
 
-type Item = { title: string; url: string; time: string; source: string; category: string };
+type Item = { title: string; url: string; time: string; fetchedAt: string; source: string; category: string };
 
 export default function NewsPage() {
   const { t, locale } = useLanguage();
@@ -23,11 +23,15 @@ export default function NewsPage() {
   tRef.current = t;
   const [items, setItems] = useState<Item[]>([]);
   const [sources, setSources] = useState<string[]>([]);
+  const [degraded, setDegraded] = useState<string[]>([]);
   const [asOf, setAsOf] = useState("");
   const [error, setError] = useState("");
   const [cat, setCat] = useState("全部");
   const [q, setQ] = useState("");
   const timeLocale = locale === "zh" ? "zh-CN" : "en-US";
+  // 时间带时区缩写（如 GMT+8），发布时间与抓取时间都标清楚。
+  const fmtTime = (iso: string) =>
+    new Date(iso).toLocaleString(timeLocale, { hour12: false, timeZoneName: "short" });
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -38,6 +42,7 @@ export default function NewsPage() {
         if (!r.ok) throw new Error("news");
         setItems(Array.isArray(d?.items) ? d.items : []);
         setSources(Array.isArray(d?.sources) ? d.sources : []);
+        setDegraded(Array.isArray(d?.degraded) ? d.degraded : []);
         setAsOf(d?.asOf ?? "");
         setError("");
       } catch {
@@ -67,7 +72,8 @@ export default function NewsPage() {
         <p>
           {t("news.intro")}
           {sources.length > 0 ? `${t("news.sources")}${sources.join(locale === "zh" ? "、" : ", ")}${locale === "zh" ? "。" : "."}` : ""}
-          {asOf ? `${t("news.updatedAt")} ${new Date(asOf).toLocaleString(timeLocale, { hour12: false })}${locale === "zh" ? "。" : "."}` : ""}
+          {degraded.length > 0 ? `${t("news.partial")}${degraded.join(locale === "zh" ? "、" : ", ")}${locale === "zh" ? "。" : "."}` : ""}
+          {asOf ? `${t("news.updatedAt")} ${fmtTime(asOf)}${locale === "zh" ? "。" : "."}` : ""}
         </p>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
@@ -99,7 +105,7 @@ export default function NewsPage() {
                 {x.title}
               </a>
               <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-                {new Date(x.time).toLocaleString(timeLocale, { hour12: false })} · {x.source} · {x.category} ·{" "}
+                {fmtTime(x.time)} · {x.source} · {x.category} · {t("news.fetchedAt")} {x.fetchedAt ? fmtTime(x.fetchedAt) : "—"} ·{" "}
                 <a href={x.url} target="_blank" rel="noreferrer" style={{ color: "#d6b46a" }}>
                   {t("news.original")}
                 </a>
