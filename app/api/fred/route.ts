@@ -58,7 +58,10 @@ async function fetchReleaseDate(id: string, key: string): Promise<string | null>
     const d = await r.json();
     const lu = d?.seriess?.[0]?.last_updated;
     if (typeof lu !== "string" || !lu) return null;
-    const t = Date.parse(lu.replace(" ", "T"));
+    // last_updated 形如 "2026-10-29 08:03:33-05"（时区只有小时，无分钟）；
+    // V8 的 Date.parse 不接受 "-05" 这种偏移，必须补成 "-05:00" 才能解析。
+    const iso = lu.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00");
+    const t = Date.parse(iso);
     return Number.isFinite(t) ? new Date(t).toISOString() : null;
   } catch {
     return null;
