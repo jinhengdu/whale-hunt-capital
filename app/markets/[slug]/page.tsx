@@ -254,7 +254,11 @@ export default function InstrumentDetail() {
             ) : null}
             {watch.notice ? (
               <span className="muted" style={{ fontSize: 12 }}>
-                {watch.notice} <a href="/auth" style={{ color: "#d6b46a" }}>{t("ms.watchLoginLink")}</a>
+                {watch.notice}
+                {/* 只有未登录时的提示才需要登录链接；已登录后失败是服务端问题，不应再提示去登录 */}
+                {!watch.me ? (
+                  <> <a href="/auth" style={{ color: "#d6b46a" }}>{t("ms.watchLoginLink")}</a></>
+                ) : null}
               </span>
             ) : null}
           </div>

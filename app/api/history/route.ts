@@ -163,7 +163,10 @@ export async function GET(req: Request) {
     if (y) {
       bars = y.bars;
       source = "Yahoo Finance";
-      if (y.meta.longName) name = y.meta.longName;
+      // 全球品种不用 Yahoo 的 longName：GC=F/SI=F 的 longName 是期货合约名
+      // （如 "Gold Feb 27"），不是品种名；本站用自己的干净名称（黄金/白银/美元指数等）。
+      // 美股/A 股保留 longName（是真实公司名）。
+      if (y.meta.longName && inst.kind !== "global") name = y.meta.longName;
       marketCap = y.meta.marketCap ?? null;
     }
   }
@@ -199,7 +202,8 @@ export async function GET(req: Request) {
       high: last.high,
       low: last.low,
       prevClose,
-      volume: last.volume,
+      // 指数类品种 Yahoo 返回成交量 0（无成交量概念），置 null 后页面显示 — 更诚实。
+      volume: typeof last.volume === "number" && last.volume > 0 ? last.volume : null,
       marketCap,
       rsi: rsi14(closes),
       bars,

@@ -190,6 +190,7 @@ const zh = {
   "ms.marketGlobal": "全球品种",
   "tag.fredDaily": "FRED · 日频",
   "tag.binance90d": "BINANCE · 90 天日线",
+  "tag.sina20s": "新浪 · 20S",
 
   // ---- 量化研究 ----
   "quant.title": "量化研究",
@@ -718,6 +719,7 @@ const en: Record<DictKey, string> = {
   "ms.marketGlobal": "Global",
   "tag.fredDaily": "FRED · DAILY",
   "tag.binance90d": "BINANCE · 90-DAY DAILY",
+  "tag.sina20s": "SINA · 20S",
 
   // ---- Quant Lab ----
   "quant.title": "Quant Lab",

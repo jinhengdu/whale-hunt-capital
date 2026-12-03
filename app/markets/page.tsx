@@ -115,7 +115,7 @@ export default function Markets() {
               <div className="eyebrow">A SHARES</div>
               <h2>{t("markets.ashares")}</h2>
             </div>
-            <span className="tag">新浪 · 20S</span>
+            <span className="tag">{t("tag.sina20s")}</span>
           </div>
           <AsharesSection watch={watch} />
         </div>
