@@ -1,24 +1,77 @@
 "use client";
 
-import { useLanguage } from "@/lib/i18n";
+import { useEffect, useState } from "react";
+import { useLanguage, type Locale } from "@/lib/i18n";
 
-// 经济日历：近期重要经济事件按日期排序。
-// 只写已知的近期日期（FOMC 2026-12-09、非农 2026-12-04）；
+// 经济日历：近期重要经济事件。
+// 事件只存 UTC 瞬间 + 持续时长；北京时间、美东时间、本地时间全部由代码换算，
+// 不手写任何一个时区的时间，避免夏令时切换写错。
+// 只写已确认的日期（ADP 2026-12-02、非农 2026-12-04、FOMC 2026-12-09）；
 // 其余按常规发布周期说明，不编造不确定的具体日期。
-const EVENTS = [
+type LText = { zh: string; en: string };
+
+type CalEvent = {
+  id: string;
+  utc: string; // ISO 瞬间
+  durationMin: number; // 发布后多久算"进行中"（覆盖新闻发布会等）
+  title: LText;
+  kind: LText;
+  desc: LText;
+  actual: LText | null; // null = 待公布
+  expected: LText;
+  previous: LText;
+  revision: LText;
+  source: LText;
+};
+
+const EVENTS: CalEvent[] = [
   {
-    date: "2026-12-04",
-    time: "21:30 北京时间",
-    title: "美国非农就业报告（11 月）",
-    kind: "就业",
-    desc: "新增非农就业人数、失业率、平均时薪。直接影响美联储加息预期与金价，是每月最重要的就业数据。",
+    id: "adp-2026-12-02",
+    utc: "2026-12-02T13:15:00Z", // 美东 08:15 EST（冬令时）发布 = 北京时间 21:15
+    durationMin: 60,
+    title: { zh: "ADP 全国就业报告（11 月）", en: "ADP National Employment Report (November)" },
+    kind: { zh: "就业", en: "Jobs" },
+    desc: {
+      zh: "私营部门新增就业人数。非农公布前两天发布，是就业市场的高频先行信号。",
+      en: "Private-sector job gains. Released two days before payrolls, a high-frequency leading signal for the labour market.",
+    },
+    actual: { zh: "+7.6 万", en: "+76k" },
+    expected: { zh: "+8 万", en: "+80k" },
+    previous: { zh: "+6.7 万（10 月，修正后）", en: "+67k (October, revised)" },
+    revision: { zh: "10 月由初值下修至 +6.7 万", en: "October revised down to +67k" },
+    source: { zh: "来源：ADP 全国就业报告；预期为市场共识。", en: "Source: ADP National Employment Report; consensus for expectations." },
   },
   {
-    date: "2026-12-09",
-    time: "次日凌晨 03:00 北京时间（决议）",
-    title: "美联储 FOMC 利率决议",
-    kind: "利率",
-    desc: "12 月议息会议：公布利率决定、政策声明与点阵图，随后鲍威尔召开新闻发布会。市场关注点阵图对 2027 年利率路径的指引。",
+    id: "nfp-2026-12-04",
+    utc: "2026-12-04T13:30:00Z", // 美东 08:30 EST（冬令时）= 北京时间 21:30
+    durationMin: 60,
+    title: { zh: "美国非农就业报告（11 月）", en: "US Nonfarm Payrolls (November)" },
+    kind: { zh: "就业", en: "Jobs" },
+    desc: {
+      zh: "新增非农就业人数、失业率、平均时薪。直接影响美联储加息预期与金价，是每月最重要的就业数据。",
+      en: "Payroll gains, unemployment rate and average hourly earnings. Moves Fed hike expectations and gold directly — the month's most important jobs data.",
+    },
+    actual: null,
+    expected: { zh: "+9 万；失业率 4.1%；时薪环比 +0.3%", en: "+90k; unemployment 4.1%; hourly earnings +0.3% m/m" },
+    previous: { zh: "—", en: "—" },
+    revision: { zh: "—", en: "—" },
+    source: { zh: "来源：美国劳工部；预期为市场共识（见本站 FOMC 研究报告）。", en: "Source: US Department of Labor; consensus expectations (see our FOMC research report)." },
+  },
+  {
+    id: "fomc-2026-12-09",
+    utc: "2026-12-09T19:00:00Z", // 美东 14:00 EST（冬令时）= 北京时间次日 03:00
+    durationMin: 180, // 决议 + 声明 + 新闻发布会
+    title: { zh: "美联储 FOMC 利率决议", en: "Fed FOMC Rate Decision" },
+    kind: { zh: "利率", en: "Rates" },
+    desc: {
+      zh: "12 月议息会议：公布利率决定、政策声明与点阵图，随后鲍威尔召开新闻发布会。市场关注点阵图对 2027 年利率路径的指引。",
+      en: "December meeting: rate decision, policy statement and dot plot, followed by Chair Powell's press conference. Markets watch the dot plot for the 2027 rate path.",
+    },
+    actual: null,
+    expected: { zh: "加息 25bp 至 4.00–4.25%", en: "25bp hike to 4.00–4.25%" },
+    previous: { zh: "3.75–4.00%", en: "3.75–4.00%" },
+    revision: { zh: "—", en: "—" },
+    source: { zh: "来源：美联储；预期为 CME FedWatch 隐含概率（加息约 99–100%）。", en: "Source: Federal Reserve; expectations from CME FedWatch (hike priced ~99–100%)." },
   },
 ];
 
@@ -31,8 +84,113 @@ const CYCLES = [
   { name: "初请失业金人数", cycle: "每周四（冬令时 21:30、夏令时 20:30）", note: "高频就业先行指标" },
 ];
 
+// 在指定时区格式化事件瞬间（带星期）。Intl 按时区自动处理夏令时。
+function fmtInZone(iso: string, timeZone: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+}
+
+// 美东当时是 EST（冬令时）还是 EDT（夏令时），由 Intl 直接读出。
+function etAbbr(iso: string): "EST" | "EDT" {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    timeZoneName: "short",
+  }).formatToParts(new Date(iso));
+  return parts.find((p) => p.type === "timeZoneName")?.value === "EDT" ? "EDT" : "EST";
+}
+
+type EventStatus = "upcoming" | "live" | "ended";
+
+function statusOf(e: CalEvent, now: number): EventStatus {
+  const start = new Date(e.utc).getTime();
+  if (now < start) return "upcoming";
+  if (now < start + e.durationMin * 60000) return "live";
+  return "ended";
+}
+
 export default function CalendarPage() {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
+  // now 只在客户端挂载后设置，避免服务端与客户端渲染不一致；
+  // 每 60 秒刷新一次，事件状态到点自动翻转。
+  const [now, setNow] = useState<number | null>(null);
+  const [localZone, setLocalZone] = useState<string | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    setLocalZone(Intl.DateTimeFormat().resolvedOptions().timeZone || null);
+    const id = setInterval(tick, 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  const upcoming = now === null ? [] : EVENTS.filter((e) => statusOf(e, now) !== "ended");
+  const ended = now === null ? [] : EVENTS.filter((e) => statusOf(e, now) === "ended");
+
+  const renderEvent = (e: CalEvent) => {
+    const status: EventStatus = now === null ? "upcoming" : statusOf(e, now);
+    const abbr = etAbbr(e.utc);
+    const dstLabel = abbr === "EST" ? t("calendar.dstStandard") : t("calendar.dstDaylight");
+    const statusStyle =
+      status === "live"
+        ? { color: "var(--green)", borderColor: "var(--green)" }
+        : status === "ended"
+          ? { color: "var(--muted)", borderColor: "var(--line)" }
+          : { color: "var(--gold)", borderColor: "#8b7447" };
+    return (
+      <div key={e.id} className="card" style={{ marginBottom: 14 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span className="tag">{e.kind[locale]}</span>
+          <span className="tag" style={statusStyle}>
+            {status === "live" ? t("calendar.statusLive") : status === "ended" ? t("calendar.statusEnded") : t("calendar.statusUpcoming")}
+          </span>
+        </div>
+        <h3>{e.title[locale]}</h3>
+        <div style={{ fontSize: 13, lineHeight: 2, color: "var(--muted)" }}>
+          <div>
+            {t("calendar.beijing")}：{fmtInZone(e.utc, "Asia/Shanghai", locale)}
+          </div>
+          <div>
+            {t("calendar.eastern")}：{fmtInZone(e.utc, "America/New_York", locale)} {abbr}（{dstLabel}）
+          </div>
+          {localZone && localZone !== "Asia/Shanghai" && (
+            <div>
+              {t("calendar.local")}：{fmtInZone(e.utc, localZone, locale)}（{localZone}）
+            </div>
+          )}
+        </div>
+        <p style={{ marginTop: 10 }}>{e.desc[locale]}</p>
+        <div style={{ overflowX: "auto", marginTop: 12 }}>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t("calendar.thActual")}</th>
+                <th>{t("calendar.thExpected")}</th>
+                <th>{t("calendar.thPrevious")}</th>
+                <th>{t("calendar.thRevision")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{e.actual ? e.actual[locale] : t("calendar.pending")}</td>
+                <td>{e.expected[locale]}</td>
+                <td>{e.previous[locale]}</td>
+                <td>{e.revision[locale]}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>{e.source[locale]}</div>
+      </div>
+    );
+  };
+
   return (
     <div className="container">
       <div className="page-head">
@@ -47,15 +205,25 @@ export default function CalendarPage() {
             <h2>{t("calendar.upcoming")}</h2>
           </div>
         </div>
-        {EVENTS.map((e) => (
-          <div key={e.date} className="card" style={{ marginBottom: 14 }}>
-            <div className="eyebrow">{e.date} · {e.time}</div>
-            <h3>{e.title}</h3>
-            <p>{e.desc}</p>
-            <span className="tag">{e.kind}</span>
-          </div>
-        ))}
+        {now === null ? (
+          <div className="loading">Loading…</div>
+        ) : upcoming.length === 0 ? (
+          <p className="muted">{t("calendar.noUpcoming")}</p>
+        ) : (
+          upcoming.map(renderEvent)
+        )}
       </div>
+      {ended.length > 0 && (
+        <div className="section" style={{ paddingTop: 0 }}>
+          <div className="section-head">
+            <div>
+              <div className="eyebrow">PAST</div>
+              <h2>{t("calendar.ended")}</h2>
+            </div>
+          </div>
+          {ended.map(renderEvent)}
+        </div>
+      )}
       <div className="section">
         <div className="section-head">
           <div>
