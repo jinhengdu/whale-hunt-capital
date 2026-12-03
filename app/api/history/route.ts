@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { resolveInstrument } from "@/lib/instruments";
 import {
+  CLOSE_FRESH_MS,
   isBarDateClose,
   quoteStatus,
   roundPct,
@@ -60,7 +61,7 @@ type YahooMeta = {
 async function fetchYahoo(
   yahoo: string,
   range: string,
-): Promise<{ bars: Bar[]; meta: YahooMeta } | null> {
+): Promise<{ bars: Bar[]; meta: YahooMeta; regularMarketTimeMs: number | null } | null> {
   try {
     const r = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahoo)}?range=${range}&interval=1d`,
@@ -102,8 +103,14 @@ async function fetchYahoo(
     }
     if (bars.length === 0) return null;
     const meta = result?.meta ?? {};
+    // regularMarketTime：Yahoo 的最后一笔成交时间（秒级时间戳），与 /api/overview 同口径。
+    const rmt =
+      typeof meta.regularMarketTime === "number" && meta.regularMarketTime > 0
+        ? meta.regularMarketTime * 1000
+        : null;
     return {
       bars,
+      regularMarketTimeMs: rmt,
       meta: {
         marketCap: typeof meta.marketCap === "number" ? meta.marketCap : null,
         longName:
@@ -114,6 +121,23 @@ async function fetchYahoo(
               : null,
       },
     };
+  } catch {
+    return null;
+  }
+}
+
+// Binance ticker/24hr 的 closeTime 是最后一笔成交时间（与 /api/market 同口径）。
+// 失败返回 null，不影响 K 线数据本身；与 K 线并行拉取，不增加串行耗时。
+async function fetchBinanceCloseTime(symbol: string): Promise<number | null> {
+  try {
+    const r = await fetch(
+      `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${symbol}`,
+      { cache: "no-store", signal: AbortSignal.timeout(8000) },
+    );
+    if (!r.ok) return null;
+    const d = await r.json();
+    const ct = Number(d?.closeTime);
+    return Number.isFinite(ct) && ct > 0 ? ct : null;
   } catch {
     return null;
   }
@@ -161,14 +185,24 @@ export async function GET(req: Request) {
   let source = "";
   let name = inst.name;
   let marketCap: number | null = null;
+  // 真实最后成交时间（毫秒时间戳）：Yahoo 品种取 regularMarketTime，
+  // crypto 取 Binance ticker closeTime；拿不到时保持 null，不用合成时间冒充。
+  let yahooRegularMarketTimeMs: number | null = null;
+  let binanceCloseTimeMs: number | null = null;
 
   if (inst.kind === "crypto" && inst.binance) {
-    bars = await fetchBinance(inst.binance, range.limit);
+    const [klines, closeTimeMs] = await Promise.all([
+      fetchBinance(inst.binance, range.limit),
+      fetchBinanceCloseTime(inst.binance),
+    ]);
+    bars = klines;
+    binanceCloseTimeMs = closeTimeMs;
     source = "Binance";
   } else if (inst.yahoo) {
     const y = await fetchYahoo(inst.yahoo, range.yahoo);
     if (y) {
       bars = y.bars;
+      yahooRegularMarketTimeMs = y.regularMarketTimeMs;
       source = "Yahoo Finance";
       // 全球品种不用 Yahoo 的 longName：GC=F/SI=F 的 longName 是期货合约名
       // （如 "Gold Feb 27"），不是品种名；本站用自己的干净名称（黄金/白银/美元指数等）。
@@ -196,16 +230,20 @@ export async function GET(req: Request) {
   const change = roundPrice(price - prevClose);
   const changePercent = prevClose ? roundPct(((price - prevClose) / prevClose) * 100) : 0;
 
-  // marketTime / status（P0-2）：crypto 的日线是进行中的当日 K 线，价格即实时，
-  // marketTime 取获取时间；其余品种按最后一根日线的日期判收盘——当日且开盘中
-  // 为盘中价（marketTime 取获取时间），否则为收盘价（marketTime 取日线日期）。
+  // marketTime / status（P0-2 修订，v2.3.6）：
+  // marketTime 必须是真实最后成交时间，禁止用合成时间冒充——
+  // Yahoo 品种取 meta.regularMarketTime，crypto 取 Binance ticker 的 closeTime。
+  // 拿不到真实时间戳时 marketTime 置 null（前端显示 —），状态按日线日期单独判断，
+  // 不再用 fetchedAt 或日线午夜 UTC 冒充“行情时间”。
   const fetchedAt = new Date();
   let marketTime: string | null;
   let isClose = false;
   let status: MarketStatus;
   if (inst.kind === "crypto") {
-    marketTime = fetchedAt.toISOString();
-    status = quoteStatus(marketTime, fetchedAt, "binance");
+    marketTime = binanceCloseTimeMs ? new Date(binanceCloseTimeMs).toISOString() : null;
+    status = marketTime
+      ? quoteStatus(marketTime, fetchedAt, "binance")
+      : "LIVE"; // 日线刚拉到、价格即实时，只是时间戳缺失
   } else {
     const market: "us" | "cn" | "comex" =
       inst.kind === "ashares"
@@ -215,10 +253,16 @@ export async function GET(req: Request) {
           : ["gold", "silver", "dxy"].includes(inst.slug)
             ? "comex"
             : "us";
-    const barDateISO = new Date(`${last.date}T00:00:00Z`).toISOString();
     isClose = isBarDateClose(last.date, fetchedAt, market);
-    marketTime = isClose ? barDateISO : fetchedAt.toISOString();
-    status = quoteStatus(marketTime, fetchedAt, "delayed", { isClose });
+    marketTime = yahooRegularMarketTimeMs ? new Date(yahooRegularMarketTimeMs).toISOString() : null;
+    if (marketTime) {
+      status = quoteStatus(marketTime, fetchedAt, "delayed", { isClose });
+    } else {
+      // 真实时间戳缺失：按日线日期判状态——收盘价 48 小时内 DELAYED、超了 STALE；
+      // 当日盘中价 LIVE。marketTime 保持 null，不显示假时间。
+      const barAgeMs = fetchedAt.getTime() - Date.parse(`${last.date}T00:00:00Z`);
+      status = !isClose ? "LIVE" : barAgeMs <= CLOSE_FRESH_MS ? "DELAYED" : "STALE";
+    }
   }
 
   return NextResponse.json(
