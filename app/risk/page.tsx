@@ -101,7 +101,8 @@ export default function RiskPage() {
       const totalReturn = (values[values.length - 1] / 100 - 1) * 100;
       const mean = daily.reduce((a, b) => a + b, 0) / daily.length;
       const variance = daily.reduce((a, b) => a + (b - mean) * (b - mean), 0) / daily.length;
-      const volatility = Math.sqrt(variance) * Math.sqrt(252) * 100;
+      // 加密资产 7×24 交易，年化用 √365（不是股市的 √252）；用 √252 会系统性低估约 17%。
+      const volatility = Math.sqrt(variance) * Math.sqrt(365) * 100;
       let peak = values[0];
       let maxDD = 0;
       for (const v of values) {

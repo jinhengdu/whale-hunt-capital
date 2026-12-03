@@ -99,12 +99,13 @@ function MonteCarloTool() {
   const [start, setStart] = useState("100");
   const [mu, setMu] = useState("8");
   const [sigma, setSigma] = useState("30");
-  const [days, setDays] = useState("252");
+  const [days, setDays] = useState("365");
   const res = useMemo(() => {
     const s0 = Number(start) || 100;
-    const m = (Number(mu) || 0) / 100 / 252;
-    const v = (Number(sigma) || 0) / 100 / Math.sqrt(252);
-    const T = Math.max(1, Math.min(1260, Math.floor(Number(days) || 252)));
+    // 7×24 交易市场：一年按 365 天折算（不是股市的 252 个交易日）。
+    const m = (Number(mu) || 0) / 100 / 365;
+    const v = (Number(sigma) || 0) / 100 / Math.sqrt(365);
+    const T = Math.max(1, Math.min(1260, Math.floor(Number(days) || 365)));
     const N = 2000;
     const finals: number[] = [];
     let minFinal = Infinity;

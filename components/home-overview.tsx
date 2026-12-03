@@ -52,13 +52,14 @@ export function HomeOverview() {
     v === null || v === undefined || !Number.isFinite(v)
       ? "—"
       : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
-  const cards = [
-    { label: `${t("home.gold")} XAU/USD`, value: data.gold?.price ? `$${Number(data.gold.price).toLocaleString()}` : "—", change: pct(data.gold?.changePercent), status: data.gold?.status, marketTime: data.gold?.marketTime },
-    { label: `${t("home.silver")} XAG/USD`, value: data.silver?.price ? `$${Number(data.silver.price).toFixed(2)}` : "—", change: pct(data.silver?.changePercent), status: data.silver?.status, marketTime: data.silver?.marketTime },
-    { label: `${t("home.dxy")} DXY`, value: data.dxy?.price ? Number(data.dxy.price).toFixed(2) : "—", change: pct(data.dxy?.changePercent), status: data.dxy?.status, marketTime: data.dxy?.marketTime },
-    { label: "BTC / USDT", value: data.btc?.price ? `$${Number(data.btc.price).toLocaleString()}` : "—", change: pct(data.btc?.changePercent), status: data.btc?.status, marketTime: data.btc?.marketTime },
-    { label: "ETH / USDT", value: data.eth?.price ? `$${Number(data.eth.price).toLocaleString()}` : "—", change: pct(data.eth?.changePercent), status: data.eth?.status, marketTime: data.eth?.marketTime },
-    { label: t("home.sse"), value: data.sse?.price ? Number(data.sse.price).toFixed(2) : "—", change: pct(data.sse?.changePercent), status: data.sse?.status, marketTime: data.sse?.marketTime },
+  // 涨跌口径：BTC/ETH 来自 /api/crypto，是 24h 滚动涨跌；金银/DXY/上证是当日 vs 昨收，标“当日”。
+  const cards: { label: string; value: string; change: string; status?: MarketStatus; marketTime?: string | null; basis: DictKey }[] = [
+    { label: `${t("home.gold")} XAU/USD`, value: data.gold?.price ? `$${Number(data.gold.price).toLocaleString()}` : "—", change: pct(data.gold?.changePercent), status: data.gold?.status, marketTime: data.gold?.marketTime, basis: "market.changeToday" },
+    { label: `${t("home.silver")} XAG/USD`, value: data.silver?.price ? `$${Number(data.silver.price).toFixed(2)}` : "—", change: pct(data.silver?.changePercent), status: data.silver?.status, marketTime: data.silver?.marketTime, basis: "market.changeToday" },
+    { label: `${t("home.dxy")} DXY`, value: data.dxy?.price ? Number(data.dxy.price).toFixed(2) : "—", change: pct(data.dxy?.changePercent), status: data.dxy?.status, marketTime: data.dxy?.marketTime, basis: "market.changeToday" },
+    { label: "BTC / USDT", value: data.btc?.price ? `$${Number(data.btc.price).toLocaleString()}` : "—", change: pct(data.btc?.changePercent), status: data.btc?.status, marketTime: data.btc?.marketTime, basis: "market.change24h" },
+    { label: "ETH / USDT", value: data.eth?.price ? `$${Number(data.eth.price).toLocaleString()}` : "—", change: pct(data.eth?.changePercent), status: data.eth?.status, marketTime: data.eth?.marketTime, basis: "market.change24h" },
+    { label: t("home.sse"), value: data.sse?.price ? Number(data.sse.price).toFixed(2) : "—", change: pct(data.sse?.changePercent), status: data.sse?.status, marketTime: data.sse?.marketTime, basis: "market.changeToday" },
   ];
   const anyStale = cards.some((x) => x.status === "STALE" || x.status === "ERROR");
   return (
@@ -71,7 +72,7 @@ export function HomeOverview() {
               {x.status ? <StatusTag status={x.status} /> : null}
             </div>
             <div className="metric-value" style={{ fontSize: 20 }}>{x.value}</div>
-            <div className="market-change muted">{x.change}</div>
+            <div className="market-change muted">{x.change} <span style={{ fontSize: 11 }}>· {t(x.basis)}</span></div>
             <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
               {t("market.marketTime")} {fmtMarketTime(x.marketTime, locale)}
             </div>

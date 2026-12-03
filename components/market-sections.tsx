@@ -272,7 +272,8 @@ export function OverviewCards() {
                   {x.price !== null ? fmt(x.price) : "—"}
                 </div>
                 <div className="market-change">
-                  <Change v={x.changePercent} /> {x.change !== null ? `(${x.change >= 0 ? "+" : ""}${fmt(x.change)})` : ""}
+                  <Change v={x.changePercent} /> {x.change !== null ? `(${x.change >= 0 ? "+" : ""}${fmt(x.change)})` : ""}{" "}
+                  <span className="muted" style={{ fontSize: 11 }}>· {t("market.changeToday")}</span>
                 </div>
                 <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
                   {t("market.marketTime")} {fmtMarketTime(x.marketTime, locale)}
@@ -1017,7 +1018,7 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
                     </span>
                   ) : null}
                 </td>
-                <td><Change v={x.change} /></td>
+                <td><Change v={x.change} /> <span className="muted" style={{ fontSize: 11 }}>· {x.market === "crypto" ? t("market.change24h") : t("market.changeToday")}</span></td>
                 <td>
                   <button
                     type="button"

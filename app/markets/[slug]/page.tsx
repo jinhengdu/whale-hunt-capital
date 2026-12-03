@@ -328,6 +328,7 @@ export default function InstrumentDetail() {
               <span className={data.changePercent >= 0 ? "positive" : "negative"} style={{ fontSize: 18, fontWeight: 700 }}>
                 {data.changePercent >= 0 ? "+" : ""}{fmt(data.changePercent)}% ({data.change >= 0 ? "+" : ""}{cur}{fmt(data.change, priceDigits)})
               </span>
+              <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>{t("market.changeToday")}</span>
               {data.status ? <StatusTag status={data.status} /> : null}
             </div>
             <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>

@@ -90,6 +90,8 @@ const zh = {
   "market.freq.monthly": "月频",
   "market.freq.quarterly": "季频",
   "market.releaseDate": "发布日期",
+  "market.change24h": "24h",
+  "market.changeToday": "当日",
   "chart.error": "K 线数据暂不可用",
 
   // ---- 市场页 ----
@@ -245,7 +247,7 @@ const zh = {
   "quant.tool3.start": "起始价格",
   "quant.tool3.mu": "年化预期收益率（%）",
   "quant.tool3.sigma": "年化波动率（%）",
-  "quant.tool3.days": "模拟天数（252 = 一年）",
+  "quant.tool3.days": "模拟天数（365 = 一年，7×24 交易）",
   "quant.tool3.p5": "5% 分位（悲观）",
   "quant.tool3.p50": "中位数",
   "quant.tool3.p95": "95% 分位（乐观）",
@@ -650,6 +652,8 @@ const en: Record<DictKey, string> = {
   "market.freq.monthly": "Monthly",
   "market.freq.quarterly": "Quarterly",
   "market.releaseDate": "Release date",
+  "market.change24h": "24h",
+  "market.changeToday": "Today",
   "chart.error": "K-line data temporarily unavailable",
 
   // ---- Markets page ----
@@ -805,7 +809,7 @@ const en: Record<DictKey, string> = {
   "quant.tool3.start": "Starting price",
   "quant.tool3.mu": "Expected annual return (%)",
   "quant.tool3.sigma": "Annual volatility (%)",
-  "quant.tool3.days": "Days to simulate (252 = 1 year)",
+  "quant.tool3.days": "Days to simulate (365 = 1 year, 24/7 trading)",
   "quant.tool3.p5": "5th percentile (pessimistic)",
   "quant.tool3.p50": "Median",
   "quant.tool3.p95": "95th percentile (optimistic)",
