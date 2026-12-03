@@ -1,4 +1,13 @@
 import { NextResponse } from "next/server";
+import {
+  isCloseQuote,
+  quoteStatus,
+  roundPct,
+  roundPrice,
+  worstStatus,
+  type MarketQuote,
+  type MarketStatus,
+} from "@/lib/market/normalize";
 
 export const revalidate = 0;
 
@@ -34,10 +43,9 @@ const POOL: { code: string; name: string }[] = [
   { code: "sz000001", name: "平安银行" },
 ];
 
-type Quote = {
+type Quote = MarketQuote & {
   code: string;
   name: string;
-  price: number;
   prevClose: number;
   change: number;
   changePercent: number;
@@ -59,6 +67,7 @@ function decodeGb(text: ArrayBuffer): string {
 }
 
 export async function GET() {
+  const fetchedAt = new Date();
   try {
     const codes = [...INDICES, ...POOL].map((x) => x.code);
     const r = await fetch(`https://hq.sinajs.cn/list=${codes.join(",")}`, {
@@ -80,23 +89,41 @@ export async function GET() {
       if (f.length < 10) continue;
       const name =
         [...INDICES, ...POOL].find((x) => x.code === code)?.name ?? f[0] ?? code;
-      const prevClose = Number(f[2]) || 0;
-      const price = Number(f[3]) || 0;
+      const prevClose = roundPrice(Number(f[2]) || 0);
+      const price = roundPrice(Number(f[3]) || 0);
       if (!prevClose || !price) continue;
+      const changePercent = roundPct(((price - prevClose) / prevClose) * 100);
+      // marketTime：新浪自带行情日期/时间（北京时间），直接取用，不用获取时间冒充。
+      const date = f[30] ?? "";
+      const time = f[31] ?? "";
+      let marketTime: string | null = null;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}:\d{2}$/.test(time)) {
+        const t = Date.parse(`${date}T${time}+08:00`);
+        if (Number.isFinite(t)) marketTime = new Date(t).toISOString();
+      }
+      const isClose = isCloseQuote(marketTime, fetchedAt, "cn");
+      const status: MarketStatus = quoteStatus(marketTime, fetchedAt, "delayed", { isClose });
       map.set(code, {
         code,
         name,
+        symbol: code.toUpperCase(),
         price,
         prevClose,
-        change: price - prevClose,
-        changePercent: ((price - prevClose) / prevClose) * 100,
-        open: Number(f[1]) || 0,
-        high: Number(f[4]) || 0,
-        low: Number(f[5]) || 0,
-        volume: Number(f[8]) || 0,
-        amount: Number(f[9]) || 0,
-        date: f[30] ?? "",
-        time: f[31] ?? "",
+        change: roundPrice(price - prevClose),
+        changePercent,
+        change24h: changePercent,
+        currency: "CNY",
+        source: "新浪财经",
+        marketTime,
+        fetchedAt: fetchedAt.toISOString(),
+        status,
+        open: roundPrice(Number(f[1]) || 0),
+        high: roundPrice(Number(f[4]) || 0),
+        low: roundPrice(Number(f[5]) || 0),
+        volume: Math.round(Number(f[8]) || 0),
+        amount: Math.round(Number(f[9]) || 0),
+        date,
+        time,
       });
     }
     const indices = INDICES.map((x) => map.get(x.code)).filter((x): x is Quote => !!x);
@@ -106,11 +133,14 @@ export async function GET() {
     }
     const byChange = [...stocks].sort((a, b) => b.changePercent - a.changePercent);
     const byAmount = [...stocks].sort((a, b) => b.amount - a.amount);
+    const all = [...indices, ...stocks];
     // 性能：行情 30 秒缓存，重复访问命中 CDN（~0.1s），上游只在缓存过期时才拉。
     return NextResponse.json(
       {
-        asOf: new Date().toISOString(),
+        asOf: fetchedAt.toISOString(),
+        fetchedAt: fetchedAt.toISOString(),
         source: "新浪财经公开行情",
+        status: worstStatus(all.map((x) => x.status)),
         indices,
         stocks,
         topGainers: byChange.slice(0, 5),
@@ -121,6 +151,9 @@ export async function GET() {
       { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
     );
   } catch {
-    return NextResponse.json({ error: "A 股行情暂不可用" }, { status: 502 });
+    return NextResponse.json(
+      { error: "A 股行情暂不可用", fetchedAt: fetchedAt.toISOString(), status: "ERROR" },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }

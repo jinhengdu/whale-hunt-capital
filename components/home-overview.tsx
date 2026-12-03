@@ -2,13 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useLanguage, type DictKey } from "@/lib/i18n";
+import { fmtMarketTime, StatusTag } from "@/components/market-status";
+import type { MarketStatus } from "@/lib/market/normalize";
 
 // 首页市场概览：黄金、白银、DXY、BTC、ETH、上证 + 近期事件卡片。
 // 数据源：Yahoo（金银/DXY）· Binance（BTC/ETH）· 新浪（上证），页面打开后每 60 秒刷新。
-type Quote = { price?: number | string; changePercent?: number | null };
+// 每张卡显示数据状态（实时/延迟/过期/异常）与行情时间，过期数据醒目标记，不冒充实时。
+type Quote = {
+  price?: number | string | null;
+  changePercent?: number | null;
+  marketTime?: string | null;
+  status?: MarketStatus;
+};
 
 export function HomeOverview() {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const [data, setData] = useState<{ gold?: Quote; silver?: Quote; dxy?: Quote; btc?: Quote; eth?: Quote; sse?: Quote }>({});
   useEffect(() => {
     let cancelled = false;
@@ -45,24 +53,34 @@ export function HomeOverview() {
       ? "—"
       : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
   const cards = [
-    { label: `${t("home.gold")} XAU/USD`, value: data.gold?.price ? `$${Number(data.gold.price).toLocaleString()}` : "—", change: pct(data.gold?.changePercent) },
-    { label: `${t("home.silver")} XAG/USD`, value: data.silver?.price ? `$${Number(data.silver.price).toFixed(2)}` : "—", change: pct(data.silver?.changePercent) },
-    { label: `${t("home.dxy")} DXY`, value: data.dxy?.price ? Number(data.dxy.price).toFixed(2) : "—", change: pct(data.dxy?.changePercent) },
-    { label: "BTC / USDT", value: data.btc?.price ? `$${Number(data.btc.price).toLocaleString()}` : "—", change: pct(data.btc?.changePercent) },
-    { label: "ETH / USDT", value: data.eth?.price ? `$${Number(data.eth.price).toLocaleString()}` : "—", change: pct(data.eth?.changePercent) },
-    { label: t("home.sse"), value: data.sse?.price ? Number(data.sse.price).toFixed(2) : "—", change: pct(data.sse?.changePercent) },
+    { label: `${t("home.gold")} XAU/USD`, value: data.gold?.price ? `$${Number(data.gold.price).toLocaleString()}` : "—", change: pct(data.gold?.changePercent), status: data.gold?.status, marketTime: data.gold?.marketTime },
+    { label: `${t("home.silver")} XAG/USD`, value: data.silver?.price ? `$${Number(data.silver.price).toFixed(2)}` : "—", change: pct(data.silver?.changePercent), status: data.silver?.status, marketTime: data.silver?.marketTime },
+    { label: `${t("home.dxy")} DXY`, value: data.dxy?.price ? Number(data.dxy.price).toFixed(2) : "—", change: pct(data.dxy?.changePercent), status: data.dxy?.status, marketTime: data.dxy?.marketTime },
+    { label: "BTC / USDT", value: data.btc?.price ? `$${Number(data.btc.price).toLocaleString()}` : "—", change: pct(data.btc?.changePercent), status: data.btc?.status, marketTime: data.btc?.marketTime },
+    { label: "ETH / USDT", value: data.eth?.price ? `$${Number(data.eth.price).toLocaleString()}` : "—", change: pct(data.eth?.changePercent), status: data.eth?.status, marketTime: data.eth?.marketTime },
+    { label: t("home.sse"), value: data.sse?.price ? Number(data.sse.price).toFixed(2) : "—", change: pct(data.sse?.changePercent), status: data.sse?.status, marketTime: data.sse?.marketTime },
   ];
+  const anyStale = cards.some((x) => x.status === "STALE" || x.status === "ERROR");
   return (
     <div>
       <div className="grid grid-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))" }}>
         {cards.map((x) => (
           <div key={x.label} className="card">
-            <div className="metric-label">{x.label}</div>
+            <div className="metric-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+              <span>{x.label}</span>
+              {x.status ? <StatusTag status={x.status} /> : null}
+            </div>
             <div className="metric-value" style={{ fontSize: 20 }}>{x.value}</div>
             <div className="market-change muted">{x.change}</div>
+            <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+              {t("market.marketTime")} {fmtMarketTime(x.marketTime, locale)}
+            </div>
           </div>
         ))}
       </div>
+      {anyStale ? (
+        <p style={{ fontSize: 12, marginTop: 10, color: "#e5484d" }}>{t("market.staleNote")}</p>
+      ) : null}
       <p className="muted" style={{ fontSize: 11, marginTop: 10 }}>
         {t("home.overviewNote")}
       </p>

@@ -1,4 +1,11 @@
 import { NextResponse } from "next/server";
+import {
+  quoteStatus,
+  roundPct,
+  roundPrice,
+  worstStatus,
+  type MarketQuote,
+} from "@/lib/market/normalize";
 
 export const revalidate = 0;
 
@@ -37,10 +44,8 @@ const TOP_SYMBOLS: string[] = [
   "XPLUSDT", "LITEBUSDT", "REZUSDT", "LUNCUSDT", "1000CHEEMSUSDT", "CHIPUSDT",
 ];
 
-type Row = {
-  symbol: string;
+type Row = MarketQuote & {
   base: string;
-  price: number;
   changePercent: number;
   high: number;
   low: number;
@@ -48,7 +53,7 @@ type Row = {
   quoteVolume: number;
 };
 
-function toRows(all: unknown): Row[] {
+function toRows(all: unknown, fetchedAt: Date): Row[] {
   return (Array.isArray(all) ? all : [])
     .filter(
       (d): d is Record<string, string> =>
@@ -58,21 +63,35 @@ function toRows(all: unknown): Row[] {
       const s = d.symbol;
       return s.endsWith("USDT") && !STABLE_BASES.has(s.slice(0, -4));
     })
-    .map((d) => ({
-      symbol: d.symbol,
-      base: d.symbol.slice(0, -4),
-      price: Number(d.lastPrice) || 0,
-      changePercent: Number(d.priceChangePercent) || 0,
-      high: Number(d.highPrice) || 0,
-      low: Number(d.lowPrice) || 0,
-      volume: Number(d.volume) || 0,
-      quoteVolume: Number(d.quoteVolume) || 0,
-    }))
+    .map((d) => {
+      // marketTime：Binance 的 closeTime（24h 窗口内最后一笔成交时间），24 小时交易无收盘概念。
+      const closeTime = Number(d.closeTime);
+      const marketTime = Number.isFinite(closeTime) && closeTime > 0 ? new Date(closeTime).toISOString() : null;
+      const price = roundPrice(Number(d.lastPrice) || 0);
+      const changePercent = roundPct(Number(d.priceChangePercent) || 0);
+      return {
+        symbol: d.symbol,
+        base: d.symbol.slice(0, -4),
+        price,
+        changePercent,
+        change24h: changePercent,
+        currency: "USDT",
+        source: "Binance",
+        marketTime,
+        fetchedAt: fetchedAt.toISOString(),
+        status: quoteStatus(marketTime, fetchedAt, "binance"),
+        high: roundPrice(Number(d.highPrice) || 0),
+        low: roundPrice(Number(d.lowPrice) || 0),
+        volume: Math.round(Number(d.volume) || 0),
+        quoteVolume: Math.round(Number(d.quoteVolume) || 0),
+      };
+    })
     .sort((a, b) => b.quoteVolume - a.quoteVolume)
     .slice(0, 100);
 }
 
 export async function GET() {
+  const fetchedAt = new Date();
   try {
     // 主路径：只拉前 120 个对（symbols 参数），约 68KB。
     const params = new URLSearchParams({ symbols: JSON.stringify(TOP_SYMBOLS) });
@@ -92,13 +111,23 @@ export async function GET() {
       if (!r.ok) throw new Error(`Binance returned ${r.status}`);
       all = await r.json();
     }
-    const rows = toRows(all);
+    const rows = toRows(all, fetchedAt);
     // 性能：行情 30 秒缓存，重复访问命中 CDN（~0.1s），上游只在缓存过期时才拉。
     return NextResponse.json(
-      { asOf: new Date().toISOString(), count: rows.length, items: rows },
+      {
+        asOf: fetchedAt.toISOString(),
+        fetchedAt: fetchedAt.toISOString(),
+        source: "Binance",
+        status: worstStatus(rows.map((x) => x.status)),
+        count: rows.length,
+        items: rows,
+      },
       { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
     );
   } catch {
-    return NextResponse.json({ error: "Crypto 行情暂不可用" }, { status: 502 });
+    return NextResponse.json(
+      { error: "Crypto 行情暂不可用", fetchedAt: fetchedAt.toISOString(), status: "ERROR" },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }

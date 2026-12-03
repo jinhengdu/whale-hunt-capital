@@ -1,4 +1,15 @@
 import { NextResponse } from "next/server";
+import {
+  isCloseQuote,
+  isUsMarketOpen,
+  lastUsCloseISO,
+  quoteStatus,
+  roundPct,
+  roundPrice,
+  worstStatus,
+  type MarketQuote,
+  type MarketStatus,
+} from "@/lib/market/normalize";
 
 export const revalidate = 0;
 
@@ -27,20 +38,39 @@ const STOCKS: { symbol: string; exchange: string; nameZh: string; nameEn: string
   { symbol: "SMCI", exchange: "NASDAQ", nameZh: "超微电脑", nameEn: "Super Micro Computer, Inc." },
 ];
 
-type StockRow = {
-  symbol: string;
+type StockRow = MarketQuote & {
   name: string;
   nameEn: string;
-  price: number;
-  changePercent: number;
-  open: number;
-  high: number;
-  low: number;
-  volume: number;
+  changePercent: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
   marketCap: number | null;
 };
 
-async function fetchOne(s: { symbol: string; exchange: string; nameZh: string; nameEn: string }): Promise<StockRow | null> {
+async function fetchOne(
+  s: { symbol: string; exchange: string; nameZh: string; nameEn: string },
+  fetchedAt: Date,
+): Promise<StockRow> {
+  const errorRow: StockRow = {
+    symbol: s.symbol,
+    name: s.nameZh,
+    nameEn: s.nameEn,
+    price: null,
+    changePercent: null,
+    change24h: null,
+    currency: "USD",
+    source: "TradingView",
+    marketTime: null,
+    fetchedAt: fetchedAt.toISOString(),
+    status: "ERROR",
+    open: null,
+    high: null,
+    low: null,
+    volume: null,
+    marketCap: null,
+  };
   try {
     const url =
       `https://scanner.tradingview.com/symbol?symbol=${s.exchange}:${s.symbol}` +
@@ -50,36 +80,62 @@ async function fetchOne(s: { symbol: string; exchange: string; nameZh: string; n
       signal: AbortSignal.timeout(8000),
       headers: { "User-Agent": "Mozilla/5.0" },
     });
-    if (!r.ok) return null;
+    if (!r.ok) return errorRow;
     const d = await r.json();
-    if (typeof d?.close !== "number") return null;
+    if (typeof d?.close !== "number") return errorRow;
+    const price = roundPrice(d.close);
+    if (!Number.isFinite(price)) return errorRow;
+    const changePercent = roundPct(typeof d.change === "number" ? d.change : 0);
+    // TradingView 不返回时间戳：盘中 marketTime 取获取时间（报价即最新），
+    // 休市时取最近一次收盘时间（16:00 美东），状态按收盘价口径判。
+    const open = isUsMarketOpen(fetchedAt);
+    const marketTime = open ? fetchedAt.toISOString() : lastUsCloseISO(fetchedAt);
+    const isClose = isCloseQuote(marketTime, fetchedAt, "us");
+    const status: MarketStatus = quoteStatus(marketTime, fetchedAt, "delayed", { isClose });
     return {
       symbol: s.symbol,
       name: s.nameZh,
       nameEn: s.nameEn,
-      price: d.close,
-      changePercent: typeof d.change === "number" ? d.change : 0,
-      open: d.open ?? d.close,
-      high: d.high ?? d.close,
-      low: d.low ?? d.close,
-      volume: d.volume ?? 0,
-      marketCap: typeof d.market_cap_basic === "number" ? d.market_cap_basic : null,
+      price,
+      changePercent,
+      change24h: changePercent,
+      currency: "USD",
+      source: "TradingView",
+      marketTime,
+      fetchedAt: fetchedAt.toISOString(),
+      status,
+      open: typeof d.open === "number" ? roundPrice(d.open) : price,
+      high: typeof d.high === "number" ? roundPrice(d.high) : price,
+      low: typeof d.low === "number" ? roundPrice(d.low) : price,
+      volume: typeof d.volume === "number" ? Math.round(d.volume) : null,
+      marketCap: typeof d.market_cap_basic === "number" ? Math.round(d.market_cap_basic) : null,
     };
   } catch {
-    return null;
+    return errorRow;
   }
 }
 
 export async function GET() {
-  const results = await Promise.all(STOCKS.map(fetchOne));
-  const stocks = results.filter((x): x is StockRow => x !== null);
-  if (stocks.length === 0) {
-    return NextResponse.json({ error: "美股科技股行情暂不可用" }, { status: 502 });
+  const fetchedAt = new Date();
+  const stocks = await Promise.all(STOCKS.map((s) => fetchOne(s, fetchedAt)));
+  const ok = stocks.filter((x) => x.status !== "ERROR");
+  if (ok.length === 0) {
+    return NextResponse.json(
+      { error: "美股科技股行情暂不可用", fetchedAt: fetchedAt.toISOString(), status: "ERROR" },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
+    );
   }
-  const missing = STOCKS.filter((s) => !stocks.some((x) => x.symbol === s.symbol)).map((s) => s.symbol);
+  const missing = stocks.filter((x) => x.status === "ERROR").map((x) => x.symbol);
   // 性能：行情 30 秒缓存，重复访问命中 CDN（~0.1s），上游只在缓存过期时才拉。
   return NextResponse.json(
-    { asOf: new Date().toISOString(), source: "TradingView 公开报价", items: stocks, missing },
+    {
+      asOf: fetchedAt.toISOString(),
+      fetchedAt: fetchedAt.toISOString(),
+      source: "TradingView 公开报价",
+      status: worstStatus(stocks.map((x) => x.status)),
+      items: stocks,
+      missing,
+    },
     { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
   );
 }

@@ -1,4 +1,10 @@
 import { NextResponse } from "next/server";
+import {
+  FRED_WINDOW_MS,
+  quoteStatus,
+  worstStatus,
+  type MarketStatus,
+} from "@/lib/market/normalize";
 
 export const revalidate = 0;
 
@@ -6,18 +12,21 @@ export const revalidate = 0;
 // 全部 10 个系列：DGS2 / DGS10 / DGS30、CPI / 核心 CPI、PCE / 核心 PCE、GDP、失业率、非农就业。
 // 需要站长注册的 FRED_API_KEY（免费，https://fred.stlouisfed.org/docs/api/api_key.html）。
 // 未配置时返回 { configured: false }，页面显示「待配置」诚实空态。
-// FRED 是日频官方数据（每个交易日一个观测值），不是盘中实时价，按观测日期展示。
-const SERIES: { id: string; name: string; unit: string }[] = [
-  { id: "DGS2", name: "美债 2 年收益率", unit: "%" },
-  { id: "DGS10", name: "美债 10 年收益率", unit: "%" },
-  { id: "DGS30", name: "美债 30 年收益率", unit: "%" },
-  { id: "CPIAUCSL", name: "CPI（全部城镇消费者）", unit: "指数" },
-  { id: "CPILFESL", name: "核心 CPI", unit: "指数" },
-  { id: "PCEPI", name: "PCE 物价指数", unit: "指数" },
-  { id: "PCEPILFE", name: "核心 PCE 物价指数", unit: "指数" },
-  { id: "GDP", name: "GDP（名义）", unit: "十亿美元" },
-  { id: "UNRATE", name: "失业率", unit: "%" },
-  { id: "PAYEMS", name: "非农就业人数", unit: "千人" },
+// FRED 是官方数据（每个交易日/月/季一个观测值），不是盘中实时价，按观测日期展示。
+// P1-C1/C2：频率按系列标注（不要全标“日频”：只有 DGS 是日频，CPI/PCE/失业率/
+// 非农是月频，GDP 是季频）；发布日期取 FRED 系列的 last_updated（系列最后更新时间，
+// 接近最新观测值的发布时间），取不到时为 null，不编造。
+const SERIES: { id: string; name: string; unit: string; frequency: "daily" | "monthly" | "quarterly" }[] = [
+  { id: "DGS2", name: "美债 2 年收益率", unit: "%", frequency: "daily" },
+  { id: "DGS10", name: "美债 10 年收益率", unit: "%", frequency: "daily" },
+  { id: "DGS30", name: "美债 30 年收益率", unit: "%", frequency: "daily" },
+  { id: "CPIAUCSL", name: "CPI（全部城镇消费者）", unit: "指数", frequency: "monthly" },
+  { id: "CPILFESL", name: "核心 CPI", unit: "指数", frequency: "monthly" },
+  { id: "PCEPI", name: "PCE 物价指数", unit: "指数", frequency: "monthly" },
+  { id: "PCEPILFE", name: "核心 PCE 物价指数", unit: "指数", frequency: "monthly" },
+  { id: "GDP", name: "GDP（名义）", unit: "十亿美元", frequency: "quarterly" },
+  { id: "UNRATE", name: "失业率", unit: "%", frequency: "monthly" },
+  { id: "PAYEMS", name: "非农就业人数", unit: "千人", frequency: "monthly" },
 ];
 
 type Obs = { date: string; value: number };
@@ -37,6 +46,25 @@ async function fetchSeries(id: string, key: string): Promise<Obs[]> {
   return obs;
 }
 
+// 系列元数据：取 last_updated 作发布日期（接近最新观测值的发布时间）。
+// 取不到时返回 null，不编造；失败不影响主数据。
+async function fetchReleaseDate(id: string, key: string): Promise<string | null> {
+  try {
+    const url =
+      `https://api.stlouisfed.org/fred/series?series_id=${id}` +
+      `&api_key=${encodeURIComponent(key)}&file_type=json`;
+    const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const lu = d?.seriess?.[0]?.last_updated;
+    if (typeof lu !== "string" || !lu) return null;
+    const t = Date.parse(lu.replace(" ", "T"));
+    return Number.isFinite(t) ? new Date(t).toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(req: Request) {
   const key = process.env.FRED_API_KEY;
   if (!key) {
@@ -45,6 +73,7 @@ export async function GET(req: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   }
+  const fetchedAt = new Date();
   const { searchParams } = new URL(req.url);
   const wanted = searchParams.get("series");
   const list = wanted
@@ -54,28 +83,62 @@ export async function GET(req: Request) {
   const results = await Promise.all(
     picked.map(async (s) => {
       try {
-        const history = await fetchSeries(s.id, key);
+        const [history, releaseDate] = await Promise.all([
+          fetchSeries(s.id, key),
+          fetchReleaseDate(s.id, key),
+        ]);
         const latest = history[history.length - 1] ?? null;
+        // marketTime = 观测日期；status 按频率窗口判（日频 3 天、月频 45 天、季频 120 天）。
+        const marketTime = latest ? new Date(`${latest.date}T00:00:00Z`).toISOString() : null;
+        const status: MarketStatus = quoteStatus(marketTime, fetchedAt, "fred", {
+          fredWindowMs: FRED_WINDOW_MS[s.frequency],
+        });
         return {
           id: s.id,
           name: s.name,
           unit: s.unit,
+          frequency: s.frequency,
           value: latest?.value ?? null,
           date: latest?.date ?? null,
+          releaseDate,
+          marketTime,
+          fetchedAt: fetchedAt.toISOString(),
+          status,
           history,
         };
       } catch {
-        return { id: s.id, name: s.name, unit: s.unit, value: null, date: null, history: [], error: true };
+        return {
+          id: s.id,
+          name: s.name,
+          unit: s.unit,
+          frequency: s.frequency,
+          value: null,
+          date: null,
+          releaseDate: null,
+          marketTime: null,
+          fetchedAt: fetchedAt.toISOString(),
+          status: "ERROR" as MarketStatus,
+          history: [],
+          error: true,
+        };
       }
     }),
   );
   const ok = results.some((x) => x.value !== null);
   if (!ok) {
-    return NextResponse.json({ configured: true, error: "FRED 数据暂不可用", series: results }, { status: 502 });
+    return NextResponse.json(
+      { configured: true, error: "FRED 数据暂不可用", series: results, fetchedAt: fetchedAt.toISOString(), status: "ERROR" },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
+    );
   }
-  // 性能：FRED 是日频官方数据（每天一个观测值），60 秒缓存足够；重复访问命中 CDN。
+  // 性能：FRED 是官方数据（每天/月/季一个观测值），60 秒缓存足够；重复访问命中 CDN。
   return NextResponse.json(
-    { configured: true, series: results },
+    {
+      configured: true,
+      fetchedAt: fetchedAt.toISOString(),
+      status: worstStatus(results.map((x) => x.status)),
+      series: results,
+    },
     { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } },
   );
 }

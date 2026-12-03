@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useLanguage, type DictKey } from "@/lib/i18n";
 import { resolveInstrument } from "@/lib/instruments";
+import { fmtMarketTime, StatusTag } from "@/components/market-status";
+import type { MarketStatus } from "@/lib/market/normalize";
 
 // 市场板块共享组件：锚点卡片、美债、crypto 全市场、美股科技股、A 股、自选。
 // 数据源与刷新频率见各组件注释；所有「快速轮询」类数据都如实标注延迟。
@@ -182,6 +184,23 @@ function Change({ v, suffix = "%" }: { v: number | null | undefined; suffix?: st
   );
 }
 
+// 表格级状态行：整体状态（取最差）+ 获取时间。过期时整表数据都不可信，醒目提示。
+function TableStatus({ status, fetchedAt }: { status?: MarketStatus; fetchedAt?: string }) {
+  const { t, locale } = useLanguage();
+  if (!status && !fetchedAt) return null;
+  return (
+    <span className="muted" style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}>
+      {status ? <StatusTag status={status} /> : null}
+      {fetchedAt
+        ? `${t("ms.updatedAt")} ${new Date(fetchedAt).toLocaleString(locale === "zh" ? "zh-CN" : "en-US", { hour12: false })}`
+        : ""}
+      {status === "STALE" || status === "ERROR" ? (
+        <span style={{ color: "#e5484d" }}>{t("market.staleNote")}</span>
+      ) : null}
+    </span>
+  );
+}
+
 // ---------- 1. 贵金属与指数锚点卡片 ----------
 // 数据源：Yahoo Finance 公开报价（GC=F、SI=F、DX-Y.NYB、^GSPC、^IXIC、^DJI）。
 // 盘中报价，页面打开后每 60 秒刷新；快速轮询，可能延迟数秒至数分钟。
@@ -193,6 +212,8 @@ type OverviewItem = {
   price: number | null;
   change: number | null;
   changePercent: number | null;
+  marketTime?: string | null;
+  status?: MarketStatus;
 };
 
 export function OverviewCards() {
@@ -211,7 +232,7 @@ export function OverviewCards() {
         if (!r.ok) throw new Error("overview");
         if (cancelled) return;
         setItems(Array.isArray(d?.items) ? d.items : []);
-        setAsOf(d?.asOf ?? "");
+        setAsOf(d?.fetchedAt ?? d?.asOf ?? "");
         setError("");
       } catch {
         if (!cancelled) setError(tRef.current("ms.overviewError"));
@@ -230,6 +251,7 @@ export function OverviewCards() {
     if (gold && silver) return gold / silver;
     return null;
   }, [items]);
+  const anyStale = items.some((x) => x.status === "STALE" || x.status === "ERROR");
   if (error && items.length === 0) return <p className="loading">{error}</p>;
   return (
     <div>
@@ -242,12 +264,18 @@ export function OverviewCards() {
           return (
             <Link key={x.symbol} href={`/markets/${x.id}`} style={{ textDecoration: "none", color: "inherit" }}>
               <div className="card" style={{ cursor: "pointer", height: "100%" }}>
-                <div className="metric-label">{label}</div>
+                <div className="metric-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                  <span>{label}</span>
+                  {x.status ? <StatusTag status={x.status} /> : null}
+                </div>
                 <div className="metric-value" style={{ fontSize: 20 }}>
-                  {x.symbol === "DXY" ? fmt(x.price) : fmt(x.price)}
+                  {x.price !== null ? fmt(x.price) : "—"}
                 </div>
                 <div className="market-change">
                   <Change v={x.changePercent} /> {x.change !== null ? `(${x.change >= 0 ? "+" : ""}${fmt(x.change)})` : ""}
+                </div>
+                <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+                  {t("market.marketTime")} {fmtMarketTime(x.marketTime, locale)}
                 </div>
               </div>
             </Link>
@@ -259,6 +287,9 @@ export function OverviewCards() {
           <div className="market-change muted">{t("ms.ratioDesc")}</div>
         </div>
       </div>
+      {anyStale ? (
+        <p style={{ fontSize: 12, marginTop: 10, color: "#e5484d" }}>{t("market.staleNote")}</p>
+      ) : null}
       <p className="muted" style={{ fontSize: 11, marginTop: 10 }}>
         {t("ms.overviewNote")}
         {asOf ? ` · ${t("ms.updatedAt")} ${new Date(asOf).toLocaleString(locale === "zh" ? "zh-CN" : "en-US", { hour12: false })}` : ""}
@@ -274,8 +305,12 @@ type FredSeries = {
   id: string;
   name: string;
   unit: string;
+  frequency?: "daily" | "monthly" | "quarterly";
   value: number | null;
   date: string | null;
+  releaseDate?: string | null;
+  marketTime?: string | null;
+  status?: MarketStatus;
   history: { date: string; value: number }[];
   error?: boolean;
 };
@@ -370,8 +405,11 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
               : s.unit;
           return (
             <div key={s.id} className="card">
-              <div className="metric-label">
-                {label} · {s.id}
+              <div className="metric-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <span>
+                  {label} · {s.id}
+                </span>
+                {s.status ? <StatusTag status={s.status} /> : null}
               </div>
               <div className="metric-value" style={{ fontSize: 22 }}>
                 {s.value !== null ? fmt(s.value) : "—"}
@@ -379,7 +417,14 @@ export function FredSection({ seriesIds }: { seriesIds?: string[] }) {
               </div>
               <div className="muted" style={{ fontSize: 12 }}>
                 {t("ms.obsDate")} {s.date ?? "—"}
+                {s.frequency ? ` · ${t(`market.freq.${s.frequency}` as DictKey)}` : ""}
               </div>
+              {s.releaseDate ? (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {t("market.releaseDate")}{" "}
+                  {new Date(s.releaseDate).toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US")}
+                </div>
+              ) : null}
               <Sparkline history={s.history.slice(-60)} />
             </div>
           );
@@ -406,6 +451,8 @@ type CryptoRow = {
   low: number;
   volume: number;
   quoteVolume: number;
+  marketTime?: string | null;
+  status?: MarketStatus;
 };
 
 export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
@@ -416,6 +463,8 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
   const [q, setQ] = useState("");
   const [sortKey, setSortKey] = useState<"quoteVolume" | "changePercent" | "price">("quoteVolume");
   const [error, setError] = useState("");
+  const [tableStatus, setTableStatus] = useState<MarketStatus | undefined>(undefined);
+  const [fetchedAt, setFetchedAt] = useState("");
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -425,6 +474,8 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
         if (!r.ok) throw new Error("crypto");
         if (cancelled) return;
         setRows(Array.isArray(d?.items) ? d.items : []);
+        setTableStatus(d?.status);
+        setFetchedAt(d?.fetchedAt ?? "");
         setError("");
       } catch {
         if (!cancelled) setError(tRef.current("ms.cryptoError"));
@@ -471,6 +522,7 @@ export function CryptoTable({ watch }: { watch: ReturnType<typeof useWatchlist> 
         <span className="muted" style={{ fontSize: 12 }}>
           {t("ms.cryptoNote")}
         </span>
+        <TableStatus status={tableStatus} fetchedAt={fetchedAt} />
       </div>
       {error ? <p className="loading">{error}</p> : null}
       <div style={{ overflowX: "auto" }}>
@@ -529,6 +581,8 @@ type UsRow = {
   low: number | null;
   volume: number | null;
   marketCap: number | null;
+  marketTime?: string | null;
+  status?: MarketStatus;
 };
 
 export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
@@ -539,6 +593,8 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
   const [q, setQ] = useState("");
   const [sortKey, setSortKey] = useState<"marketCap" | "changePercent" | "price">("marketCap");
   const [error, setError] = useState("");
+  const [tableStatus, setTableStatus] = useState<MarketStatus | undefined>(undefined);
+  const [fetchedAt, setFetchedAt] = useState("");
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -548,6 +604,8 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
         if (!r.ok) throw new Error("usstocks");
         if (cancelled) return;
         setRows(Array.isArray(d?.items) ? d.items : []);
+        setTableStatus(d?.status);
+        setFetchedAt(d?.fetchedAt ?? "");
         setError("");
       } catch {
         if (!cancelled) setError(tRef.current("ms.usError"));
@@ -599,6 +657,7 @@ export function UsStocksTable({ watch }: { watch: ReturnType<typeof useWatchlist
         <span className="muted" style={{ fontSize: 12 }}>
           {t("ms.usNote")}
         </span>
+        <TableStatus status={tableStatus} fetchedAt={fetchedAt} />
       </div>
       {error ? <p className="loading">{error}</p> : null}
       <div style={{ overflowX: "auto" }}>
@@ -663,6 +722,8 @@ type AshareRow = {
   low: number;
   volume: number;
   amount: number;
+  marketTime?: string | null;
+  status?: MarketStatus;
 };
 
 type AshareData = {
@@ -680,6 +741,8 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
   const [data, setData] = useState<AshareData | null>(null);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
+  const [tableStatus, setTableStatus] = useState<MarketStatus | undefined>(undefined);
+  const [fetchedAt, setFetchedAt] = useState("");
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -689,6 +752,8 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
         if (!r.ok) throw new Error("ashares");
         if (cancelled) return;
         setData(d);
+        setTableStatus(d?.status);
+        setFetchedAt(d?.fetchedAt ?? "");
         setError("");
       } catch {
         if (!cancelled) setError(tRef.current("ms.aError"));
@@ -755,6 +820,7 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
         <span className="muted" style={{ fontSize: 12 }}>
           {t("ms.aNote")}
         </span>
+        <TableStatus status={tableStatus} fetchedAt={fetchedAt} />
       </div>
       {error ? <p className="loading">{error}</p> : null}
       <div style={{ overflowX: "auto" }}>
@@ -810,9 +876,9 @@ export function AsharesSection({ watch }: { watch: ReturnType<typeof useWatchlis
 // ---------- 6. 我的自选 ----------
 // 读取 /api/watchlist，结合三类行情接口展示自选标的的最新价。未登录提示去登录。
 
-type PricedWatch = { symbol: string; market: string; name: string; price: string; change: number | null; slug: string };
+type PricedWatch = { symbol: string; market: string; name: string; price: string; change: number | null; slug: string; status?: MarketStatus };
 
-type OverviewRow = { id: string; name: string; price: number; changePercent: number };
+type OverviewRow = { id: string; name: string; price: number | null; changePercent: number | null; status?: MarketStatus };
 
 export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchlist> }) {
   const { t, locale } = useLanguage();
@@ -845,6 +911,7 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
               price: row ? `$${fmt(row.price, row.price < 1 ? 4 : 2)}` : "—",
               change: row?.changePercent ?? null,
               slug: item.symbol,
+              status: row?.status,
             });
           } else if (item.market === "usstocks") {
             const row = (u?.items ?? []).find((x: UsRow) => x.symbol === item.symbol);
@@ -856,6 +923,7 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
               price: row?.price !== null && row?.price !== undefined ? `$${fmt(row.price)}` : "—",
               change: row?.changePercent ?? null,
               slug: item.symbol,
+              status: row?.status,
             });
           } else if (item.market === "global") {
             const row = (o?.items ?? []).find((x: OverviewRow) => x.id.toUpperCase() === item.symbol);
@@ -869,6 +937,7 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
               price: row ? fmt(row.price) : "—",
               change: row?.changePercent ?? null,
               slug: item.symbol.toLowerCase(),
+              status: row?.status,
             });
           } else {
             const row = (a?.stocks ?? []).find((x: AshareRow) => x.code.toUpperCase() === item.symbol);
@@ -879,6 +948,7 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
               price: row ? `¥${fmt(row.price)}` : "—",
               change: row?.changePercent ?? null,
               slug: item.symbol.toLowerCase(),
+              status: row?.status,
             });
           }
         }
@@ -939,7 +1009,14 @@ export function WatchlistSection({ watch }: { watch: ReturnType<typeof useWatchl
                   </Link>
                 </td>
                 <td>{x.market === "crypto" ? "Crypto" : x.market === "usstocks" ? t("ms.marketUs") : x.market === "global" ? t("ms.marketGlobal") : t("ms.marketA")}</td>
-                <td>{x.price}</td>
+                <td>
+                  {x.price}
+                  {x.status && x.status !== "LIVE" ? (
+                    <span style={{ marginLeft: 6 }}>
+                      <StatusTag status={x.status} />
+                    </span>
+                  ) : null}
+                </td>
                 <td><Change v={x.change} /></td>
                 <td>
                   <button

@@ -15,6 +15,8 @@ import {
 import { useLanguage, type DictKey } from "@/lib/i18n";
 import { resolveInstrument } from "@/lib/instruments";
 import { useWatchlist } from "@/components/market-sections";
+import { fmtMarketTime, StatusTag } from "@/components/market-status";
+import type { MarketStatus } from "@/lib/market/normalize";
 
 // 品种详情页：市场数据里的卡片 / 列表名点进来。
 // 大字现价与涨跌、今开/最高/最低/昨收/成交量/市值/RSI，
@@ -47,6 +49,7 @@ type History = {
   price: number;
   change: number;
   changePercent: number;
+  change24h?: number | null;
   open: number;
   high: number;
   low: number;
@@ -56,6 +59,9 @@ type History = {
   rsi: number | null;
   bars: Bar[];
   source: string;
+  marketTime?: string | null;
+  fetchedAt?: string;
+  status?: MarketStatus;
   asOf: string;
 };
 
@@ -322,6 +328,13 @@ export default function InstrumentDetail() {
               <span className={data.changePercent >= 0 ? "positive" : "negative"} style={{ fontSize: 18, fontWeight: 700 }}>
                 {data.changePercent >= 0 ? "+" : ""}{fmt(data.changePercent)}% ({data.change >= 0 ? "+" : ""}{cur}{fmt(data.change, priceDigits)})
               </span>
+              {data.status ? <StatusTag status={data.status} /> : null}
+            </div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+              {t("market.marketTime")} {fmtMarketTime(data.marketTime, locale)}
+              {data.status === "STALE" || data.status === "ERROR" ? (
+                <span style={{ color: "#e5484d", marginLeft: 8 }}>{t("market.staleNote")}</span>
+              ) : null}
             </div>
             <div className="grid grid-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", marginTop: 18 }}>
               {stat(t("detail.open"), `${cur}${fmt(data.open, priceDigits)}`)}

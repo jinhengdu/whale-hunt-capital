@@ -5,6 +5,13 @@
 // 日线按需拉取，服务端缓存 5 分钟。
 import { NextResponse } from "next/server";
 import { resolveInstrument } from "@/lib/instruments";
+import {
+  isBarDateClose,
+  quoteStatus,
+  roundPct,
+  roundPrice,
+  type MarketStatus,
+} from "@/lib/market/normalize";
 
 export const revalidate = 0;
 
@@ -173,7 +180,7 @@ export async function GET(req: Request) {
 
   if (!bars || bars.length === 0) {
     return NextResponse.json(
-      { error: "该品种的历史数据暂不可用" },
+      { error: "该品种的历史数据暂不可用", fetchedAt: new Date().toISOString(), status: "ERROR" },
       { status: 502, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -183,10 +190,36 @@ export async function GET(req: Request) {
   const prevBar = bars.length > 1 ? bars[bars.length - 2] : null;
   // 注意：Yahoo 的 chartPreviousClose 是区间开始前的收盘价（不是昨日收盘），
   // 不能直接用；现价/昨收/今开/最高/最低一律从最后两根日线取，保证口径一致。
-  const price = last.close;
-  const prevClose = prevBar?.close ?? last.open;
-  const change = price - prevClose;
-  const changePercent = prevClose ? (change / prevClose) * 100 : 0;
+  // 精度统一（P0-3）：现价/昨收取整到 2 位小数后算涨跌，与 /api/overview 口径一致。
+  const price = roundPrice(last.close);
+  const prevClose = roundPrice(prevBar?.close ?? last.open);
+  const change = roundPrice(price - prevClose);
+  const changePercent = prevClose ? roundPct(((price - prevClose) / prevClose) * 100) : 0;
+
+  // marketTime / status（P0-2）：crypto 的日线是进行中的当日 K 线，价格即实时，
+  // marketTime 取获取时间；其余品种按最后一根日线的日期判收盘——当日且开盘中
+  // 为盘中价（marketTime 取获取时间），否则为收盘价（marketTime 取日线日期）。
+  const fetchedAt = new Date();
+  let marketTime: string | null;
+  let isClose = false;
+  let status: MarketStatus;
+  if (inst.kind === "crypto") {
+    marketTime = fetchedAt.toISOString();
+    status = quoteStatus(marketTime, fetchedAt, "binance");
+  } else {
+    const market: "us" | "cn" | "comex" =
+      inst.kind === "ashares"
+        ? "cn"
+        : inst.kind === "usstocks"
+          ? "us"
+          : ["gold", "silver", "dxy"].includes(inst.slug)
+            ? "comex"
+            : "us";
+    const barDateISO = new Date(`${last.date}T00:00:00Z`).toISOString();
+    isClose = isBarDateClose(last.date, fetchedAt, market);
+    marketTime = isClose ? barDateISO : fetchedAt.toISOString();
+    status = quoteStatus(marketTime, fetchedAt, "delayed", { isClose });
+  }
 
   return NextResponse.json(
     {
@@ -198,17 +231,21 @@ export async function GET(req: Request) {
       price,
       change,
       changePercent,
-      open: last.open,
-      high: last.high,
-      low: last.low,
+      change24h: changePercent,
+      source,
+      marketTime,
+      fetchedAt: fetchedAt.toISOString(),
+      status,
+      open: roundPrice(last.open),
+      high: roundPrice(last.high),
+      low: roundPrice(last.low),
       prevClose,
       // 指数类品种 Yahoo 返回成交量 0（无成交量概念），置 null 后页面显示 — 更诚实。
-      volume: typeof last.volume === "number" && last.volume > 0 ? last.volume : null,
+      volume: typeof last.volume === "number" && last.volume > 0 ? Math.round(last.volume) : null,
       marketCap,
       rsi: rsi14(closes),
       bars,
-      source,
-      asOf: new Date().toISOString(),
+      asOf: fetchedAt.toISOString(),
     },
     { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=300" } },
   );

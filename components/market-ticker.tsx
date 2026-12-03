@@ -1,7 +1,18 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/lib/i18n";
-type Item = { symbol: string; price: string; change: string; volume: string };
+import { StatusTag } from "@/components/market-status";
+import type { MarketStatus } from "@/lib/market/normalize";
+// /api/market 返回数值（P0-3，不再是字符串）；WebSocket 推送仍是字符串，两者都兼容。
+type Item = {
+  symbol: string;
+  price: number | string;
+  change: number | string;
+  volume: number | string;
+  marketTime?: string | null;
+  fetchedAt?: string;
+  status?: MarketStatus;
+};
 
 const SYMBOLS = ["BTCUSDT", "ETHUSDT"];
 // Binance 组合行情流: /ws 端点用 / 分隔多个 stream, 推送为 tick 级 24hrTicker 事件
@@ -22,6 +33,8 @@ export function MarketTicker() {
   const [error, setError] = useState("");
   const [live, setLive] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  // 轮询快照的数据状态（/api/market 返回）：WS 直连时为实时，轮询后备时按快照状态显示。
+  const [snapshotStatus, setSnapshotStatus] = useState<MarketStatus | undefined>(undefined);
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -37,7 +50,20 @@ export function MarketTicker() {
         const r = await fetch("/api/market", { cache: "no-store" });
         if (!r.ok) throw new Error("Market data unavailable");
         const d = await r.json();
-        if (aliveRef.current) setItems(d);
+        if (aliveRef.current) setItems(Array.isArray(d) ? d : []);
+        if (aliveRef.current && Array.isArray(d) && d.length > 0) {
+          // 快照整体状态取最差一项（BTC/ETH 任一过期即标出）
+          const worst: MarketStatus | undefined = d.some((x: Item) => x.status === "ERROR")
+            ? "ERROR"
+            : d.some((x: Item) => x.status === "STALE")
+              ? "STALE"
+              : d.some((x: Item) => x.status === "DELAYED")
+                ? "DELAYED"
+                : d.some((x: Item) => x.status === "LIVE")
+                  ? "LIVE"
+                  : undefined;
+          setSnapshotStatus(worst);
+        }
         if (aliveRef.current) setUpdatedAt(new Date());
       } catch {
         if (aliveRef.current) setError(tRef.current("ticker.error"));
@@ -137,6 +163,11 @@ export function MarketTicker() {
     <div>
       <div style={{ marginBottom: 12 }}>
         <span className="tag">{live ? t("ticker.live") : t("ticker.polling")}</span>
+        {!live && snapshotStatus ? (
+          <span style={{ marginLeft: 8 }}>
+            <StatusTag status={snapshotStatus} />
+          </span>
+        ) : null}
         {updatedAt ? (
           <span style={{ marginLeft: 8, opacity: 0.75 }}>
             {t("ticker.updated", { time: updatedAt.toLocaleTimeString(locale === "zh" ? "zh-CN" : "en-US", { hour12: false }) })}
