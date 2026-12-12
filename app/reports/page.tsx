@@ -75,6 +75,7 @@ export default function ReportsPage() {
   const [items, setItems] = useState<Report[]>([]);
   const [kind, setKind] = useState("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
   const [title, setTitle] = useState("");
@@ -188,7 +189,12 @@ export default function ReportsPage() {
     load();
   };
   const remove = async (id: string) => {
-    if (!confirm(t("reports.confirmDelete"))) return;
+    // 两步确认（不用浏览器原生 confirm 框）：第一次点击按钮变「确认删除？」，再点才删。
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
+    setConfirmDeleteId(null);
     await fetch("/api/reports", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -323,7 +329,7 @@ export default function ReportsPage() {
                 {isInternal ? (
                   <>
                     <button type="button" className="auth-tab" onClick={() => startEdit(r)}>{t("reports.editBtn")}</button>
-                    <button type="button" className="auth-tab" onClick={() => remove(r.id)}>{t("reports.deleteBtn")}</button>
+                    <button type="button" className="auth-tab" style={confirmDeleteId === r.id ? { borderColor: "var(--red)", color: "var(--red)" } : undefined} onClick={() => remove(r.id)}>{confirmDeleteId === r.id ? t("reports.confirmDeleteBtn") : t("reports.deleteBtn")}</button>
                   </>
                 ) : null}
               </div>
