@@ -65,6 +65,12 @@ function Slider({
   );
 }
 
+function fmtX(v: number): string {
+  if (!Number.isFinite(v) || v >= 10000) return ">10,000×";
+  if (v >= 100) return `${v.toFixed(0)}×`;
+  return `${v.toFixed(2)}×`;
+}
+
 export default function ProbabilityLab() {
   const { t } = useLanguage();
   const [winRate, setWinRate] = useState(55);
@@ -222,12 +228,12 @@ export default function ProbabilityLab() {
       <div className="grid grid-4" style={{ marginTop: 16 }}>
         <div>
           <div className="label">{t("lab.median")}</div>
-          <div className="result">{sim.median.toFixed(2)}×</div>
+          <div className="result">{fmtX(sim.median)}</div>
         </div>
         <div>
           <div className="label">{t("lab.range")}</div>
           <div className="result" style={{ fontSize: 19 }}>
-            {sim.p10.toFixed(2)}× – {sim.p90.toFixed(2)}×
+            {fmtX(sim.p10)} – {fmtX(sim.p90)}
           </div>
         </div>
         <div>
