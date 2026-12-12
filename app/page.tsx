@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowUpRight, Activity, BrainCircuit, ShieldCheck } from "lucide-react";
 import { MarketTicker } from "@/components/market-ticker";
 import { HomeOverview, HomeEvents } from "@/components/home-overview";
+import { ShareCard } from "@/components/share-card";
 import { useLanguage, type DictKey } from "@/lib/i18n";
 
 const modules: [string, DictKey, DictKey, string][] = [
@@ -19,5 +20,6 @@ export default function Home() {
     <section className="container section"><div className="section-head"><div><div className="eyebrow">UPCOMING EVENTS</div><h2>{t("home.events")}</h2></div><Link className="muted" href="/calendar">{t("home.viewCalendar")}</Link></div><HomeEvents /></section>
     <section className="container section"><div className="section-head"><div><div className="eyebrow">RESEARCH FRAMEWORK</div><h2>{t("home.framework")}</h2></div></div><div className="grid grid-4">{modules.map(([ey, titleKey, descKey, href]) => <Link href={href} className="card" key={ey}><span className="tag">{ey}</span><h3>{t(titleKey)}</h3><p>{t(descKey)}</p><div className="gold" style={{ marginTop: 18, fontSize: 12 }}>{t("home.explore")}</div></Link>)}</div></section>
     <section className="container section"><div className="grid grid-3"><div className="card"><Activity className="gold" /><h3>{t("home.card1.title")}</h3><p>{t("home.card1.desc")}</p></div><div className="card"><BrainCircuit className="gold" /><h3>{t("home.card2.title")}</h3><p>{t("home.card2.desc")}</p></div><div className="card"><ShieldCheck className="gold" /><h3>{t("home.card3.title")}</h3><p>{t("home.card3.desc")}</p></div></div></section>
+    <section className="container section"><div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14 }}><div><div className="eyebrow">SHARE</div><h3 style={{ margin: "6px 0" }}>{t("share.button")}</h3></div><ShareCard /></div></section>
     <section className="container"><div className="notice">{t("home.notice")}</div></section></>;
 }
