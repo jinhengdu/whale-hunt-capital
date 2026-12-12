@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useLanguage } from "@/lib/i18n";
 import { Histogram, LineChart } from "@/components/mini-chart";
+import ProbabilityLab from "@/components/probability-lab";
 
 // mulberry32：可复现的伪随机数发生器（蒙特卡洛种子用）。
 // 同一字符串种子 → 同一随机数序列 → 同一模拟结果。
@@ -380,6 +381,7 @@ export default function Quant() {
         <h1>{t("quant.title")}</h1>
         <p>{t("quant.intro")}</p>
       </div>
+      <ProbabilityLab />
       <div className="grid grid-2">
         <PositionTool />
         <ProbabilityTool />
