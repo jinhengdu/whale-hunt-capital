@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "@/lib/i18n";
 
 // 概率实验室：拖动滑杆，实时模拟 160 条资金曲线。
@@ -123,6 +123,48 @@ export default function ProbabilityLab() {
     return PAD + ((2.5 - ly) / 4.5) * (H - PAD * 2);
   };
   const gridLevels = [0.1, 0.5, 1, 2, 5, 10];
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  // Canvas 绘制（替代 160 条 SVG path）：拖滑杆时只重画一张画布，不卡顿。
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, W, H);
+    for (const g of gridLevels) {
+      const y = yOf(g);
+      ctx.strokeStyle = g === 1 ? "#8b7447" : "#26313b";
+      ctx.lineWidth = g === 1 ? 1.2 : 0.6;
+      ctx.setLineDash(g === 1 ? [] : [4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#99a4ae";
+      ctx.font = "11px monospace";
+      ctx.fillText(`${g}×`, 6, y - 4);
+    }
+    ctx.lineWidth = 1;
+    for (const pts of sim.paths) {
+      const final = pts[pts.length - 1];
+      ctx.strokeStyle = final >= 1 ? "rgba(72,199,154,0.28)" : "rgba(237,119,119,0.28)";
+      ctx.beginPath();
+      pts.forEach((v, j) => {
+        const x = (j / (pts.length - 1)) * W;
+        const y = yOf(v);
+        if (j === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sim]);
 
   const verdict =
     sim.evPct <= 0
@@ -174,35 +216,7 @@ export default function ProbabilityLab() {
       </div>
 
       <div style={{ marginTop: 14, border: "1px solid var(--line)", borderRadius: 8, background: "#080d12", overflow: "hidden" }}>
-        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label={t("lab.chartLabel")}>
-          {gridLevels.map((g) => (
-            <g key={g}>
-              <line x1={0} x2={W} y1={yOf(g)} y2={yOf(g)} stroke={g === 1 ? "#8b7447" : "#26313b"} strokeWidth={g === 1 ? 1.2 : 0.6} strokeDasharray={g === 1 ? "" : "4 4"} />
-              <text x={6} y={yOf(g) - 4} fill="#99a4ae" fontSize="11" fontFamily="DM Mono, monospace">
-                {g}×
-              </text>
-            </g>
-          ))}
-          {sim.paths.map((pts, i) => {
-            const d = pts
-              .map((v, j) => `${j === 0 ? "M" : "L"}${((j / (pts.length - 1)) * W).toFixed(1)},${yOf(v).toFixed(1)}`)
-              .join(" ");
-            const final = pts[pts.length - 1];
-            const color = final >= 1 ? "#48c79a" : "#ed7777";
-            return (
-              <path
-                key={`${seed}-${i}`}
-                d={d}
-                fill="none"
-                stroke={color}
-                strokeWidth={1}
-                opacity={0.28}
-                className="lab-path"
-                style={{ animationDelay: `${Math.min(i * 4, 500)}ms` }}
-              />
-            );
-          })}
-        </svg>
+        <canvas ref={canvasRef} style={{ width: "100%", height: "auto", display: "block", aspectRatio: "720 / 300" }} role="img" aria-label={t("lab.chartLabel")} />
       </div>
 
       <div className="grid grid-4" style={{ marginTop: 16 }}>
