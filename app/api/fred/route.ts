@@ -173,8 +173,28 @@ async function fetchRecentRevisions(): Promise<FredRevision[]> {
 export async function GET(req: Request) {
   const key = process.env.FRED_API_KEY;
   if (!key) {
+    // 国内站未配 FRED key 时，服务端向已配置的海外站同接口取数（同一份官方数据），
+    // 避免访客看到「待配置」空态。海外站自身无 key 时不回环请求自己。
+    const host = new URL(req.url).hostname;
+    if (!host.includes("vercel.app")) {
+      try {
+        const qs = new URL(req.url).search;
+        const r = await fetch(`https://whale-hunt-capital.vercel.app/api/fred${qs}`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(15000),
+        });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d?.configured) {
+          return NextResponse.json(d, {
+            headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" },
+          });
+        }
+      } catch {
+        // 备用线路失败则落到诚实空态
+      }
+    }
     return NextResponse.json(
-      { configured: false, series: [], note: "尚未配置 FRED_API_KEY" },
+      { configured: false, series: [], note: "宏观数据暂不可用" },
       { headers: { "Cache-Control": "no-store" } },
     );
   }

@@ -67,7 +67,9 @@ type History = {
 
 function fmt(n: number | null | undefined, digits = 2): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return "—";
-  return n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  // 极小价格（PEPE/SHIB 等）自动增加小数位，避免显示 $0.0000
+  const d = n !== 0 && Math.abs(n) < 0.01 ? Math.min(10, Math.max(digits, Math.ceil(-Math.log10(Math.abs(n))) + 3)) : digits;
+  return n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 
 function fmtBig(n: number | null | undefined): string {

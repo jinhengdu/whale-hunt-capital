@@ -141,7 +141,7 @@ export function quoteStatus(
 // 与字符串数字（如 "58736.00000000"）：≥ 1 保留 2 位，< 1 保留 4 位。
 export function roundPrice(p: number): number {
   if (!Number.isFinite(p)) return NaN;
-  const digits = Math.abs(p) >= 1 ? 2 : 4;
+  const digits = Math.abs(p) >= 1 ? 2 : Math.abs(p) >= 0.01 ? 4 : Math.min(10, Math.ceil(-Math.log10(Math.abs(p))) + 3);
   return Number(p.toFixed(digits));
 }
 

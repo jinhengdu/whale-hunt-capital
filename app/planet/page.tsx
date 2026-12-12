@@ -196,7 +196,7 @@ export default function Planet() {
                   }}
                 >
                   <span className="metric-label">
-                    {p.author} · {formatTime(p.createdAt)}
+                    {p.author.includes("@") ? `${p.author.slice(0, 3)}***` : p.author} · {formatTime(p.createdAt)}
                   </span>
                   {p.status === "pending" && p.mine ? <span className="tag">{t("planet.pending")}</span> : null}
                 </div>
