@@ -65,10 +65,10 @@ const zh = {
   "home.sse": "上证指数",
   "home.overviewNote": "Yahoo / Binance 公开报价 · 每 60 秒刷新 · 金/银/美元指数约 10 分钟延迟 · 上证约 15 分钟延迟",
   "home.viewCalendarLink": "查看经济日历 →",
-  "home.event1.title": "美国非农就业报告（11 月）",
-  "home.event1.desc": "每月第一个周五公布。就业与薪资数据直接影响美联储加息预期与金价。",
+  "home.event1.title": "美国 PCE 物价指数（11 月）",
+  "home.event1.desc": "12 月 23 日公布，核心 PCE 是美联储最看重的通胀指标，直接影响 2027 年加息路径与金价。",
   "home.event2.title": "美联储 FOMC 利率决议",
-  "home.event2.desc": "12 月议息会议：公布利率决定、声明与点阵图，随后鲍威尔召开新闻发布会。",
+  "home.event2.desc": "2027 年 1 月 27 日公布决议（无点阵图），关注声明措辞对后续加息节奏的指引。",
 
   // ---- 行情 ticker / K 线 ----
   "ticker.live": "实时 · WEBSOCKET",
@@ -725,10 +725,10 @@ const en: Record<DictKey, string> = {
   "home.sse": "Shanghai Composite",
   "home.overviewNote": "Yahoo / Binance public quotes · Refreshes every 60s · Gold/silver/DXY ~10 minutes delayed · SSE ~15 minutes delayed",
   "home.viewCalendarLink": "View economic calendar →",
-  "home.event1.title": "US Nonfarm Payrolls (November)",
-  "home.event1.desc": "Released on the first Friday of each month. Jobs and wage data directly move Fed rate-hike expectations and gold prices.",
+  "home.event1.title": "US PCE Price Index (November)",
+  "home.event1.desc": "Released Dec 23. Core PCE is the Fed's preferred inflation gauge and drives the 2027 hike path and gold.",
   "home.event2.title": "FOMC Rate Decision",
-  "home.event2.desc": "December meeting: the rate decision, statement and dot plot, followed by Chair Powell's press conference.",
+  "home.event2.desc": "Decision on Jan 27, 2027 (no dot plot); watch statement language for guidance on further hikes.",
 
   // ---- Ticker / K-line chart ----
   "ticker.live": "LIVE · WEBSOCKET",

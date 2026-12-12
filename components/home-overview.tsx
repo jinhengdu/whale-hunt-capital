@@ -91,12 +91,12 @@ export function HomeOverview() {
 
 const EVENTS: { date: string; titleKey: DictKey; descKey: DictKey }[] = [
   {
-    date: "2026-12-04",
+    date: "2026-12-23",
     titleKey: "home.event1.title",
     descKey: "home.event1.desc",
   },
   {
-    date: "2026-12-09",
+    date: "2027-01-27",
     titleKey: "home.event2.title",
     descKey: "home.event2.desc",
   },
